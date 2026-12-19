@@ -1,0 +1,88 @@
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 http://maven.apache.org/xsd/assembly-2.2.0.xsd">
+    <id>standard</id>
+    <formats>
+        <format>zip</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+    <baseDirectory>javache-standard-${project.version}</baseDirectory>
+
+    <dependencySets>
+        <!-- bin/: Core server bootstrap, Javache API, and Magic-IoC + bytecode deps -->
+        <dependencySet>
+            <outputDirectory>bin</outputDirectory>
+            <useProjectArtifact>false</useProjectArtifact>
+            <scope>runtime</scope>
+            <includes>
+                <include>com.cyecize:javache</include>
+                <include>com.cyecize:javache-api</include>
+                <include>com.cyecize:ioc</include>
+                <include>net.bytebuddy:byte-buddy</include>
+                <include>org.objenesis:objenesis</include>
+            </includes>
+        </dependencySet>
+
+        <!-- api/: Shared APIs visible to both request handlers and webapps -->
+        <dependencySet>
+            <outputDirectory>api</outputDirectory>
+            <useProjectArtifact>false</useProjectArtifact>
+            <scope>runtime</scope>
+            <includes>
+                <include>com.cyecize:http</include>
+                <include>com.cyecize:solet</include>
+                <include>com.cyecize:javache-websocket</include>
+            </includes>
+        </dependencySet>
+
+        <!-- lib/: Request handlers (Toyote, Broccolina) and their runtime dependencies -->
+        <dependencySet>
+            <outputDirectory>lib</outputDirectory>
+            <useProjectArtifact>false</useProjectArtifact>
+            <scope>runtime</scope>
+            <excludes>
+                <exclude>com.cyecize:javache</exclude>
+                <exclude>com.cyecize:javache-api</exclude>
+                <exclude>com.cyecize:ioc</exclude>
+                <exclude>net.bytebuddy:byte-buddy</exclude>
+                <exclude>org.objenesis:objenesis</exclude>
+                <exclude>com.cyecize:http</exclude>
+                <exclude>com.cyecize:solet</exclude>
+                <exclude>com.cyecize:javache-websocket</exclude>
+            </excludes>
+        </dependencySet>
+    </dependencySets>
+
+    <files>
+        <file>
+            <source>${project.basedir}/../javache-web-server/server/conf/config.ini</source>
+            <outputDirectory>config</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/../javache-web-server/server/conf/request-handlers.ini</source>
+            <outputDirectory>config</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/../javache-web-server/server/conf/StartJavache.sh</source>
+            <outputDirectory>.</outputDirectory>
+            <fileMode>0755</fileMode>
+            <lineEnding>unix</lineEnding>
+        </file>
+        <file>
+            <source>${project.basedir}/../javache-web-server/server/conf/StartJavache.bat</source>
+            <outputDirectory>.</outputDirectory>
+            <lineEnding>dos</lineEnding>
+        </file>
+    </files>
+
+    <!-- Create empty runtime directories -->
+    <fileSets>
+        <fileSet>
+            <directory>${project.basedir}/src/main/assembly/empty-dirs</directory>
+            <outputDirectory>.</outputDirectory>
+            <excludes>
+                <exclude>**/.gitkeep</exclude>
+            </excludes>
+        </fileSet>
+    </fileSets>
+</assembly>

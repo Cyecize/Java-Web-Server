@@ -6,6 +6,7 @@ import com.cyecize.javache.common.PathUtils;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class WebConstants {
@@ -19,8 +20,13 @@ public final class WebConstants {
     static {
         try {
             final URI uri = StartUp.class.getProtectionDomain().getCodeSource().getLocation().toURI();
-            final Path path = Path.of(PathUtils.appendPath(Path.of(uri).toString(), "../")).normalize();
-            WORKING_DIRECTORY = PathUtils.appendPath(path.toString(), "");
+            final Path codeSource = Path.of(uri).toAbsolutePath().normalize();
+            // Supports both unpacked server/ directory and packaged bin/javache-1.4.jar
+            final Path containerDir = Files.isRegularFile(codeSource) ? codeSource.getParent() : codeSource;
+            final Path rootDir = containerDir != null && containerDir.getParent() != null
+                    ? containerDir.getParent()
+                    : containerDir;
+            WORKING_DIRECTORY = PathUtils.appendPath(rootDir.toString(), "");
         } catch (URISyntaxException ex) {
             throw new RuntimeException(ex);
         }

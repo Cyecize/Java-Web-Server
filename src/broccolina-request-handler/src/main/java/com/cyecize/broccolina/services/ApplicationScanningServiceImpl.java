@@ -13,6 +13,7 @@ import com.cyecize.solet.HttpSolet;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -134,7 +135,15 @@ public class ApplicationScanningServiceImpl implements ApplicationScanningServic
 
         final Thread appThread = new Thread(() -> {
             try {
-                this.loadClass(classesRootDirectory, "", applicationName, classLoader);
+                final File[] rootChildren = classesRootDirectory.listFiles();
+                if (rootChildren != null) {
+                    for (File child : rootChildren) {
+                        if ("META-INF".equals(child.getName())) {
+                            continue;
+                        }
+                        this.loadClass(child, "", applicationName, classLoader);
+                    }
+                }
                 this.applicationNames.add("/" + applicationName);
             } catch (ClassNotFoundException ex) {
                 throw new RuntimeException(ex);
@@ -160,30 +169,32 @@ public class ApplicationScanningServiceImpl implements ApplicationScanningServic
      * If the file is file and the file name ends with .class, load it and check if the class
      * is assignable from {@link HttpSolet}. If it is, add it to the map of solet classes.
      */
+    @SuppressWarnings("unchecked")
     private void loadClass(File currentFile, String packageName, String applicationName, URLClassLoader classLoader)
             throws ClassNotFoundException {
         if (currentFile.isDirectory()) {
-            for (File childFile : currentFile.listFiles()) {
-                this.loadClass(childFile, (packageName + currentFile.getName() + "."), applicationName, classLoader);
+            final File[] children = currentFile.listFiles();
+            if (children != null) {
+                for (File childFile : children) {
+                    this.loadClass(childFile, packageName + currentFile.getName() + ".", applicationName, classLoader);
+                }
             }
         } else {
-            if (!currentFile.getName().endsWith(".class")) {
+            final String fileName = currentFile.getName();
+            if (!fileName.endsWith(".class") || "module-info.class".equals(fileName) || "package-info.class".equals(fileName)) {
                 return;
             }
 
-            final String className = (packageName.replace(this.compileOutputFolderName + ".", "")) + currentFile
-                    .getName()
-                    .replace(".class", "")
-                    .replace("/", ".");
+            final String simpleName = fileName.substring(0, fileName.length() - ".class".length());
+            final String className = packageName + simpleName;
 
-            final Class currentClassFile = Class.forName(className, true, classLoader);
+            final Class<?> currentClassFile = Class.forName(className, false, classLoader);
 
-            if (HttpSolet.class.isAssignableFrom(currentClassFile)) {
-                if (!this.soletClasses.containsKey(applicationName)) {
-                    this.soletClasses.put(applicationName, new ArrayList<>());
-                }
-
-                this.soletClasses.get(applicationName).add(currentClassFile);
+            if (!currentClassFile.isInterface()
+                    && !Modifier.isAbstract(currentClassFile.getModifiers())
+                    && HttpSolet.class.isAssignableFrom(currentClassFile)) {
+                this.soletClasses.computeIfAbsent(applicationName, k -> new ArrayList<>())
+                        .add((Class<HttpSolet>) currentClassFile);
             }
         }
     }

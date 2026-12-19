@@ -1,15 +1,12 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-libraries="."
-for FILE in bin/*; do
-  libraries="$libraries:../$FILE"
-done
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLASSPATH="$SCRIPT_DIR/bin/*"
+if [ -d "$SCRIPT_DIR/server" ]; then
+  CLASSPATH="$SCRIPT_DIR/server:$CLASSPATH"
+fi
 
-JVM_OPTS="--add-opens java.base/java.time=ALL-UNNAMED \
---add-opens java.base/java.lang=ALL-UNNAMED \
---add-opens java.base/java.util=ALL-UNNAMED \
---add-opens java.base/java.math=ALL-UNNAMED \
---add-opens java.base/java.text=ALL-UNNAMED"
+JVM_OPTS="${JAVACHE_JVM_OPTS:-} --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED"
 
-cd server || exit 1
-java $JVM_OPTS -cp "$libraries" com.cyecize.StartUp "$@"
+exec java $JVM_OPTS -cp "$CLASSPATH" com.cyecize.StartUp "$@"

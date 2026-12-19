@@ -128,7 +128,13 @@ public class ApplicationLoadingServiceImpl implements ApplicationLoadingService 
         }
 
         if (!soletInstance.isInitialized()) {
-            soletInstance.init(soletConfigCopy);
+            final ClassLoader prevClassLoader = Thread.currentThread().getContextClassLoader();
+            Thread.currentThread().setContextClassLoader(soletClass.getClassLoader());
+            try {
+                soletInstance.init(soletConfigCopy);
+            } finally {
+                Thread.currentThread().setContextClassLoader(prevClassLoader);
+            }
         }
 
         this.solets.put(soletRoute, soletInstance);

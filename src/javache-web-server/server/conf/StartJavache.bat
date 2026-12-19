@@ -1,18 +1,13 @@
-:: Use this file to run javache. Check out the latest build to see where to place the file.
 @echo off
+SETLOCAL
 
-set libraries=.
-cd bin
-
-:: for loop iterating all files in the bin folder and concatenating a string to pass to java
-SETLOCAL ENABLEDELAYEDEXPANSION
-for %%i in (*) do (
-	set libraries=!libraries!;../bin/%%i
+set "SCRIPT_DIR=%~dp0"
+set "CLASSPATH=%SCRIPT_DIR%bin\*"
+if exist "%SCRIPT_DIR%server\" (
+    set "CLASSPATH=%SCRIPT_DIR%server;%CLASSPATH%"
 )
 
-cd ../
+set "JVM_OPTS=%JAVACHE_JVM_OPTS% --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED"
 
-cd server
-:: java  -cp ".;../bin/javache-api-1.3.jar;../bin/magic-injector-1.2.jar" com.cyecize.StartUp
-java  -cp "%libraries%" com.cyecize.StartUp
-PAUSE
+java %JVM_OPTS% -cp "%CLASSPATH%" com.cyecize.StartUp %*
+ENDLOCAL

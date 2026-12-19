@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.cyecize</groupId>
+        <artifactId>javache-parent</artifactId>
+        <version>1.4</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>javache-dist</artifactId>
+    <packaging>pom</packaging>
+    <name>Javache Standalone Distribution</name>
+    <description>Assembles the standalone Javache 1.4 server distribution (bin/, api/, lib/, config/, webapps/, startup scripts)</description>
+
+    <dependencies>
+        <!-- bin/ core runtime -->
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>javache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>javache-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>ioc</artifactId>
+        </dependency>
+
+        <!-- api/ shared API layer -->
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>http</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>solet</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>javache-websocket</artifactId>
+        </dependency>
+
+        <!-- lib/ request handlers -->
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>toyote</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>broccolina</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>3.7.1</version>
+                <configuration>
+                    <finalName>javache-standard-${project.version}</finalName>
+                    <appendAssemblyId>false</appendAssemblyId>
+                    <descriptors>
+                        <descriptor>src/main/assembly/standard.xml</descriptor>
+                    </descriptors>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>assemble-standalone</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

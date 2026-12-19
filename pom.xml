@@ -22,6 +22,7 @@
         <module>src/javache-websocket</module>
         <module>src/javache-web-server/server-embedded</module>
         <module>src/summer-mvc-framework</module>
+        <module>src/javache-dist</module>
     </modules>
 
     <properties>

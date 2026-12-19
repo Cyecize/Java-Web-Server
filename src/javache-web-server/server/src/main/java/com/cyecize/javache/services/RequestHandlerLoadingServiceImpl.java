@@ -102,6 +102,6 @@ public class RequestHandlerLoadingServiceImpl implements RequestHandlerLoadingSe
 
     @Override
     public List<RequestDestroyHandler> getRequestDestroyHandlers() {
-        return this.destroyHandlers;
+        return Collections.unmodifiableList(this.destroyHandlers);
     }
 }

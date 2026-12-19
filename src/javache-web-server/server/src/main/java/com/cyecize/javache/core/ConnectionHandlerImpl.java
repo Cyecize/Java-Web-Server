@@ -31,22 +31,20 @@ public class ConnectionHandlerImpl implements Runnable {
 
     @Override
     public void run() {
-        try {
-            this.processClientConnection();
-            this.clientSocket.close();
-        } catch (Throwable e) {
-            this.loggingService.printStackTrace(e);
-        }
-    }
-
-    /**
-     * Iterates through all request handles and executes them until one intercepts.
-     * Request handlers are kept in order.
-     */
-    private void processClientConnection() throws IOException {
         final RequestHandlerSharedData sharedData = new RequestHandlerSharedData();
         sharedData.addObject(SharedDataPropertyNames.CLIENT_CONNECTION, this.clientSocket);
 
+        try {
+            this.processClientConnection(sharedData);
+        } catch (Throwable e) {
+            this.loggingService.printStackTrace(e);
+        } finally {
+            this.runDestroyHandlers(sharedData);
+            this.closeSocketSafely();
+        }
+    }
+
+    private void processClientConnection(RequestHandlerSharedData sharedData) throws IOException {
         for (RequestHandler requestHandler : this.requestHandlers) {
             boolean requestHandled = requestHandler.handleRequest(
                     this.clientSocket.getInputStream(),
@@ -58,9 +56,28 @@ public class ConnectionHandlerImpl implements Runnable {
                 break;
             }
         }
+    }
 
-        for (RequestDestroyHandler requestDestroyHandler : this.requestDestroyHandlers) {
-            requestDestroyHandler.destroy(sharedData);
+    private void runDestroyHandlers(RequestHandlerSharedData sharedData) {
+        if (this.requestDestroyHandlers == null) {
+            return;
+        }
+        for (RequestDestroyHandler destroyHandler : this.requestDestroyHandlers) {
+            try {
+                destroyHandler.destroy(sharedData);
+            } catch (Throwable t) {
+                this.loggingService.printStackTrace(t);
+            }
+        }
+    }
+
+    private void closeSocketSafely() {
+        try {
+            if (!this.clientSocket.isClosed()) {
+                this.clientSocket.close();
+            }
+        } catch (IOException e) {
+            this.loggingService.printStackTrace(e);
         }
     }
 }

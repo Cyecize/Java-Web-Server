@@ -36,10 +36,16 @@ public class ServerImpl implements Server {
 
         this.loggingService.info(String.format(LISTENING_MESSAGE_FORMAT, this.port));
 
-        while (true) {
+        while (!serverSocket.isClosed()) {
             try {
                 final Socket clientSocket = serverSocket.accept();
-                clientSocket.setSoTimeout(SOCKET_TIMEOUT_MILLISECONDS);
+                try {
+                    clientSocket.setSoTimeout(SOCKET_TIMEOUT_MILLISECONDS);
+                } catch (IOException ex) {
+                    this.loggingService.warning("Failed to configure accepted socket: " + ex.getMessage());
+                    try { clientSocket.close(); } catch (IOException ignored) {}
+                    continue;
+                }
 
                 final Thread thread = new Thread(new ConnectionHandlerImpl(
                         clientSocket,
@@ -50,6 +56,11 @@ public class ServerImpl implements Server {
 
                 thread.start();
             } catch (SocketTimeoutException ignored) {
+            } catch (IOException ex) {
+                if (serverSocket.isClosed()) {
+                    break;
+                }
+                this.loggingService.printStackTrace(ex);
             }
         }
     }

@@ -16,6 +16,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.util.Collection;
 
 public class ObjectValidationServiceImpl implements ObjectValidationService {
@@ -36,6 +37,42 @@ public class ObjectValidationServiceImpl implements ObjectValidationService {
     @Override
     public void validateBindingModel(Object bindingModel, BindingResult bindingResult) {
         this.validateBindingModel(bindingModel, bindingResult, null);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void validateParameter(Parameter parameter, Object value, BindingResult bindingResult) {
+        for (Annotation currentAnnotation : parameter.getDeclaredAnnotations()) {
+            if (!currentAnnotation.annotationType().isAnnotationPresent(Constraint.class)) {
+                continue;
+            }
+            final Constraint constraint = currentAnnotation.annotationType().getAnnotation(Constraint.class);
+            ConstraintValidator validator = this.dependencyContainer.getNewInstance(constraint.validatedBy());
+            if (validator == null) {
+                validator = this.dependencyContainer.getService(constraint.validatedBy());
+            }
+            if (validator == null) {
+                throw new ErrorDuringValidationException(String.format(
+                        ADD_ANNOTATION_TO_CLASS_FORMAT,
+                        constraint.validatedBy().getName(),
+                        Component.class.getName()
+                ));
+            }
+            validator.initialize(currentAnnotation);
+            if (!validator.isValid(value, null)) {
+                Object rejected = value;
+                if (rejected != null && AliasFinder.isAnnotationPresent(parameter.getDeclaredAnnotations(), RejectedValueExclude.class)) {
+                    rejected = null;
+                }
+                bindingResult.addNewError(new FieldError(
+                        parameter.getDeclaringExecutable().getDeclaringClass().getName(),
+                        parameter.getName(),
+                        this.getAnnotationMessage(currentAnnotation),
+                        rejected,
+                        null
+                ));
+            }
+        }
     }
 
     /**

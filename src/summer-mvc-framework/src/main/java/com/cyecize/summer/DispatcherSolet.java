@@ -1,5 +1,7 @@
 package com.cyecize.summer;
 
+import com.cyecize.ioc.config.MagicConfiguration;
+import com.cyecize.ioc.models.ServiceDetails;
 import com.cyecize.solet.HttpSolet;
 import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.solet.HttpSoletResponse;
@@ -20,6 +22,7 @@ import com.cyecize.summer.areas.startup.services.DependencyContainer;
 import com.cyecize.summer.areas.startup.services.UserConfigService;
 import com.cyecize.summer.areas.startup.services.UserConfigServiceImpl;
 import com.cyecize.summer.areas.startup.util.JavacheConfigServiceUtils;
+import com.cyecize.summer.areas.template.services.TemplateRenderingService;
 import com.cyecize.summer.areas.template.services.TemplateRenderingTwigService;
 import com.cyecize.summer.areas.validation.objectmapper.ObjectMapperHandlerInstantiator;
 import com.cyecize.summer.areas.validation.services.DataAdapterStorageService;
@@ -28,6 +31,7 @@ import com.cyecize.summer.areas.validation.services.ObjectValidationService;
 import com.cyecize.summer.areas.validation.services.ObjectValidationServiceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
@@ -85,9 +89,7 @@ public abstract class DispatcherSolet implements HttpSolet {
 
     /**
      * Entry point of the application.
-     * Here is where Summer MVC will be initialized.
-     *
-     * @param soletConfig - provided config from broccolina.
+     * Initializes Summer MVC, Magic-IoC, pluggable template rendering, and routing.
      */
     @Override
     public final void init(SoletConfig soletConfig) {
@@ -99,6 +101,7 @@ public abstract class DispatcherSolet implements HttpSolet {
 
         final SummerAppContext summerAppContext = SummerAppRunner.run(
                 this.getClass(),
+                this::configureIoC,
                 new ConfigurationDependencyResolver(soletConfig, javacheConfig, userConfigService.getUserProvidedConfig()),
                 new SoletLoggerDependencyResolver(soletConfig)
         );
@@ -119,9 +122,8 @@ public abstract class DispatcherSolet implements HttpSolet {
                 this.dependencyContainer
         ));
 
-        final TemplateRenderingTwigService platformTemplateService = this.dependencyContainer
-                .getService(TemplateRenderingTwigService.class);
-        platformTemplateService.initialize(this.dependencyContainer);
+        final TemplateRenderingService templateRenderingService = this.resolveTemplateRenderingService();
+        templateRenderingService.initialize(this.dependencyContainer);
 
         final ObjectValidationService objectValidationService = new ObjectValidationServiceImpl(this.dependencyContainer);
         this.dependencyContainer.update(ObjectValidationService.class, objectValidationService);
@@ -135,18 +137,57 @@ public abstract class DispatcherSolet implements HttpSolet {
                         dataAdapterStorageService,
                         actionMethods
                 ),
-                new ActionMethodResultHandlerImpl(this.dependencyContainer, platformTemplateService),
+                new ActionMethodResultHandlerImpl(this.dependencyContainer, templateRenderingService),
                 new InterceptorInvokerServiceImpl(this.dependencyContainer),
                 this.dependencyContainer
         );
     }
 
+    /**
+     * Resolves the active {@link TemplateRenderingService}.
+     * Automatically prefers any application-provided implementation (or {@code @Primary} bean)
+     * over the built-in {@link TemplateRenderingTwigService}.
+     */
+    private TemplateRenderingService resolveTemplateRenderingService() {
+        final Collection<ServiceDetails> implementations = this.dependencyContainer
+                .getImplementations(TemplateRenderingService.class);
+
+        ServiceDetails primaryUserImpl = null;
+        ServiceDetails fallbackUserImpl = null;
+
+        for (ServiceDetails sd : implementations) {
+            if (sd.getServiceType() == TemplateRenderingTwigService.class) {
+                continue;
+            }
+            if (sd.isPrimary()) {
+                primaryUserImpl = sd;
+                break;
+            }
+            if (fallbackUserImpl == null) {
+                fallbackUserImpl = sd;
+            }
+        }
+
+        if (primaryUserImpl != null) {
+            return (TemplateRenderingService) primaryUserImpl.getInstance();
+        }
+        if (fallbackUserImpl != null) {
+            return (TemplateRenderingService) fallbackUserImpl.getInstance();
+        }
+        return this.dependencyContainer.getService(TemplateRenderingTwigService.class);
+    }
 
     /**
-     * This method will be called once the application has fully been loaded.
-     * It can be overridden to achieve event-like effect.
+     * Extension hook invoked before Magic-IoC runs so applications can register custom
+     * {@code DependencyResolver}s, {@code ServiceRegistrar}s, {@code ServicePostProcessor}s,
+     * annotation aliases, or additional scan roots.
+     */
+    protected void configureIoC(MagicConfiguration configuration) {
+    }
+
+    /**
+     * Lifecycle hook invoked once the Summer application has completely initialized.
      */
     protected void onApplicationLoaded() {
-
     }
 }

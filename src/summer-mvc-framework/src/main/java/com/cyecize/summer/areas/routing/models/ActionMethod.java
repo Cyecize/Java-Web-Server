@@ -1,13 +1,25 @@
 package com.cyecize.summer.areas.routing.models;
 
 import com.cyecize.ioc.models.ServiceDetails;
+import com.cyecize.summer.common.annotations.RestController;
 import com.cyecize.summer.common.annotations.routing.ExceptionListener;
 
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 public class ActionMethod implements Comparable<ActionMethod> {
 
     private final String pattern;
+
+    private final Pattern compiledPattern;
+
+    private final Map<String, String> pathVariableGroupNames;
+
+    private final boolean wildcard;
+
+    private final boolean restController;
 
     private final String baseRoute;
 
@@ -18,15 +30,53 @@ public class ActionMethod implements Comparable<ActionMethod> {
     private final ServiceDetails controller;
 
     public ActionMethod(String pattern, String baseRoute, Method method, String contentType, ServiceDetails controller) {
+        this(pattern, Collections.emptyMap(), false, baseRoute, method, contentType, controller);
+    }
+
+    public ActionMethod(String pattern,
+                        Map<String, String> pathVariableGroupNames,
+                        boolean wildcard,
+                        String baseRoute,
+                        Method method,
+                        String contentType,
+                        ServiceDetails controller) {
         this.pattern = pattern;
+        this.compiledPattern = pattern != null ? Pattern.compile(pattern) : null;
+        this.pathVariableGroupNames = pathVariableGroupNames != null
+                ? Collections.unmodifiableMap(pathVariableGroupNames)
+                : Collections.emptyMap();
+        this.wildcard = wildcard;
         this.baseRoute = baseRoute;
         this.method = method;
         this.contentType = contentType;
         this.controller = controller;
+        this.restController = controller != null
+                && controller.getServiceType() != null
+                && controller.getServiceType().isAnnotationPresent(RestController.class);
     }
 
     public String getPattern() {
         return this.pattern;
+    }
+
+    public Pattern getCompiledPattern() {
+        return this.compiledPattern;
+    }
+
+    public String resolveGroupName(String pathVariableName) {
+        return this.pathVariableGroupNames.getOrDefault(pathVariableName, pathVariableName);
+    }
+
+    public int getPathVariableCount() {
+        return this.pathVariableGroupNames.size();
+    }
+
+    public boolean isWildcard() {
+        return this.wildcard;
+    }
+
+    public boolean isRestController() {
+        return this.restController;
     }
 
     public String getBaseRoute() {
@@ -71,7 +121,6 @@ public class ActionMethod implements Comparable<ActionMethod> {
             return -1;
         }
 
-        // Strict total ordering by hierarchy depth descending, then class name
         final int depthCmp = Integer.compare(inheritanceDepth(c2), inheritanceDepth(c1));
         if (depthCmp != 0) {
             return depthCmp;

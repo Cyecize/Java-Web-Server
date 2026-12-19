@@ -4,6 +4,7 @@ import com.cyecize.summer.areas.template.annotations.TemplateService;
 import com.cyecize.summer.common.annotations.BeanConfig;
 import com.cyecize.summer.common.annotations.Component;
 import com.cyecize.summer.common.annotations.Controller;
+import com.cyecize.summer.common.annotations.RestController;
 import com.cyecize.summer.common.annotations.Service;
 
 import java.lang.annotation.Annotation;
@@ -17,6 +18,7 @@ public class IocConstants {
             BeanConfig.class,
             Component.class,
             Controller.class,
+            RestController.class,
             Service.class
     );
 

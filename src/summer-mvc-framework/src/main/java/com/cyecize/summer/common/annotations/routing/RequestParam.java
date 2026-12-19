@@ -9,7 +9,11 @@ import java.lang.annotation.Target;
 @Target(ElementType.PARAMETER)
 public @interface RequestParam {
 
-    String value();
+    String NO_DEFAULT = "\n\t\t\n\t\t\n\uE000\uE001\uE002\n\t\t\t\t\n";
+
+    String value() default "";
 
     boolean required() default false;
+
+    String defaultValue() default NO_DEFAULT;
 }

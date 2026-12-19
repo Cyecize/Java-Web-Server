@@ -5,12 +5,12 @@ import com.cyecize.summer.areas.routing.models.ActionMethod;
 import com.cyecize.summer.areas.routing.models.annotationModels.ActionAnnotationHandlerContainer;
 import com.cyecize.summer.areas.routing.models.annotationModels.AnnotationExtractedValue;
 import com.cyecize.summer.areas.routing.utils.PathFormatter;
+import com.cyecize.summer.common.annotations.RestController;
 import com.cyecize.summer.common.annotations.routing.DeleteMapping;
 import com.cyecize.summer.common.annotations.routing.ExceptionListener;
 import com.cyecize.summer.common.annotations.routing.GetMapping;
 import com.cyecize.summer.common.annotations.routing.HttpMethod;
 import com.cyecize.summer.common.annotations.routing.PatchMapping;
-import com.cyecize.summer.common.annotations.routing.PathVariable;
 import com.cyecize.summer.common.annotations.routing.PostMapping;
 import com.cyecize.summer.common.annotations.routing.PutMapping;
 import com.cyecize.summer.common.annotations.routing.RequestMapping;
@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class ActionMethodScanningServiceImpl implements ActionMethodScanningService {
@@ -37,9 +36,6 @@ public class ActionMethodScanningServiceImpl implements ActionMethodScanningServ
 
     private static final List<ActionAnnotationHandlerContainer> METHOD_ANNOTATION_HANDLERS = new ArrayList<>();
 
-    /*
-      Initialize the supported routing annotations.
-     */
     static {
         METHOD_ANNOTATION_HANDLERS.add(new ActionAnnotationHandlerContainer<>(GetMapping.class,
                 annotation -> new AnnotationExtractedValue(
@@ -117,40 +113,48 @@ public class ActionMethodScanningServiceImpl implements ActionMethodScanningServ
         return this.actionsByHttpMethod;
     }
 
-    /**
-     * Iterates controller type and finds all methods with a given annotation.
-     * If a proper annotation is present, adds the method to a map of action methods
-     * where the key is the http method.
-     * <p>
-     * Applies base route and base content type if {@link RequestMapping} annotation is present.
-     */
     private void loadActionMethodsFromController(ServiceDetails controller) {
         final Class<?> controllerClass = controller.getServiceType();
+        final boolean isRestController = controllerClass.isAnnotationPresent(RestController.class);
 
         String baseRoute = "";
-        String baseContentType = ContentTypes.NONE;
+        String baseContentType = isRestController ? ContentTypes.APPLICATION_JSON : ContentTypes.NONE;
 
         if (controllerClass.isAnnotationPresent(RequestMapping.class)) {
             final RequestMapping annotation = controllerClass.getAnnotation(RequestMapping.class);
             baseRoute = annotation.value();
-            baseContentType = annotation.produces();
+            if (!ContentTypes.NONE.equals(annotation.produces())) {
+                baseContentType = annotation.produces();
+            }
         }
 
-        for (Method method : controllerClass.getDeclaredMethods()) {
+        for (Method method : collectControllerMethods(controllerClass)) {
             method.setAccessible(true);
 
             final AnnotationExtractedValue annotationExtractedValue = this.findRoutingAnnotation(method);
 
             if (annotationExtractedValue != null) {
-                final String pattern = this.pathFormatter.formatPath(baseRoute + annotationExtractedValue.getPattern());
-                String contentType = ContentTypes.NONE.equals(annotationExtractedValue.getContentType()) ?
-                        baseContentType : annotationExtractedValue.getContentType();
+                final PathFormatter.FormattedPath formatted = this.pathFormatter.parsePath(
+                        baseRoute + annotationExtractedValue.getPattern()
+                );
+
+                String contentType = ContentTypes.NONE.equals(annotationExtractedValue.getContentType())
+                        ? baseContentType
+                        : annotationExtractedValue.getContentType();
 
                 if (ContentTypes.NONE.equals(contentType)) {
                     contentType = ContentTypes.TEXT_HTML;
                 }
 
-                final ActionMethod actionMethod = new ActionMethod(pattern, baseRoute, method, contentType, controller);
+                final ActionMethod actionMethod = new ActionMethod(
+                        formatted.regex(),
+                        formatted.variableToGroupName(),
+                        formatted.hasWildcard(),
+                        baseRoute,
+                        method,
+                        contentType,
+                        controller
+                );
 
                 for (String httpMethod : annotationExtractedValue.getHttpMethods()) {
                     this.actionsByHttpMethod.get(httpMethod).add(actionMethod);
@@ -160,11 +164,28 @@ public class ActionMethodScanningServiceImpl implements ActionMethodScanningServ
     }
 
     /**
-     * Gets all annotations, looks for one of the supported routing annotations and gets its value
-     *
-     * @param method - the method that will be scanned
-     * @return null if no annotation is found
+     * Collects declared methods from the controller class and all non-Object superclasses,
+     * preserving subclass overrides cleanly.
      */
+    private static List<Method> collectControllerMethods(Class<?> controllerClass) {
+        final List<Method> methods = new ArrayList<>();
+        final Set<String> seenSignatures = new HashSet<>();
+        Class<?> current = controllerClass;
+        while (current != null && current != Object.class) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (method.isBridge() || method.isSynthetic()) {
+                    continue;
+                }
+                final String signature = method.getName() + Arrays.toString(method.getParameterTypes());
+                if (seenSignatures.add(signature)) {
+                    methods.add(method);
+                }
+            }
+            current = current.getSuperclass();
+        }
+        return methods;
+    }
+
     @SuppressWarnings("unchecked")
     private AnnotationExtractedValue findRoutingAnnotation(Method method) {
         for (ActionAnnotationHandlerContainer methodAnnotationHandler : METHOD_ANNOTATION_HANDLERS) {
@@ -178,10 +199,6 @@ public class ActionMethodScanningServiceImpl implements ActionMethodScanningServ
         return null;
     }
 
-    /**
-     * Orders exceptions by hierarchy in DESC order so that exceptions with high priority are accessed last
-     * which will prevent ExceptionListeners from overriding each other.
-     */
     private void orderExceptionsByHierarchy() {
         this.actionsByHttpMethod.put(
                 EXCEPTION,
@@ -193,20 +210,22 @@ public class ActionMethodScanningServiceImpl implements ActionMethodScanningServ
     }
 
     /**
-     * Orders action methods by absence of {@link PathVariable} in ASC, then by alphabetic order
-     * which will prevent {@link PathVariable} methods from matching constant routes.
+     * Orders routes from most specific to least specific:
+     * 1. Non-wildcard routes before wildcard ({@code {*var}} or {@code .+}) routes.
+     * 2. Static literal routes before path-variable routes (fewer variables first).
+     * 3. Deterministic alphabetical tie-breaker.
      */
     private void orderActionMethods(String method) {
-        final Pattern pathVarPattern = Pattern.compile("\\(\\?<.*?>\\[a-zA-Z0-9_-\\]\\+\\)");
         this.actionsByHttpMethod.put(method, this.actionsByHttpMethod.get(method).stream().sorted((m1, m2) -> {
-            boolean m1Match = pathVarPattern.matcher(m1.getPattern()).find();
-            boolean m2Match = pathVarPattern.matcher(m2.getPattern()).find();
-
-            if (m1Match && !m2Match) {
-                return 1;
+            final boolean m1Wild = m1.isWildcard() || m1.getPattern().contains(".+") || m1.getPattern().contains(".*");
+            final boolean m2Wild = m2.isWildcard() || m2.getPattern().contains(".+") || m2.getPattern().contains(".*");
+            if (m1Wild != m2Wild) {
+                return m1Wild ? 1 : -1;
             }
-            if (m2Match && !m1Match) {
-                return -1;
+
+            final int varCmp = Integer.compare(m1.getPathVariableCount(), m2.getPathVariableCount());
+            if (varCmp != 0) {
+                return varCmp;
             }
 
             return m1.getPattern().compareTo(m2.getPattern());

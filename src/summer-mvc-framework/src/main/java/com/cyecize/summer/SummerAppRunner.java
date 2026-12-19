@@ -15,16 +15,24 @@ import com.cyecize.summer.areas.startup.util.MagicConfigurationProducer;
 import com.cyecize.summer.areas.startup.util.SummerAppContextProducer;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 public class SummerAppRunner {
 
     public static SummerAppContext run(Class<? extends HttpSolet> startupSolet, DependencyResolver... dependencyResolvers) {
+        return run(startupSolet, null, dependencyResolvers);
+    }
+
+    public static SummerAppContext run(Class<? extends HttpSolet> startupSolet,
+                                       Consumer<MagicConfiguration> iocCustomizer,
+                                       DependencyResolver... dependencyResolvers) {
         final SessionScopeProvider sessionScopeProvider = new SessionScopeProvider();
 
         final MagicConfiguration magicConfiguration = MagicConfigurationProducer.getConfiguration(
                 startupSolet,
                 List.of(dependencyResolvers),
-                List.of(new ComponentScopeHandler(sessionScopeProvider))
+                List.of(new ComponentScopeHandler(sessionScopeProvider)),
+                iocCustomizer
         );
 
         final DependencyContainer dependencyContainer = new DependencyContainerImpl(

@@ -1,5 +1,6 @@
 package com.cyecize.summer.areas.routing.services;
 
+import com.cyecize.http.HttpCookie;
 import com.cyecize.ioc.annotations.Qualifier;
 import com.cyecize.ioc.utils.AliasFinder;
 import com.cyecize.ioc.utils.AnnotationUtils;
@@ -17,17 +18,24 @@ import com.cyecize.summer.areas.startup.services.DependencyContainer;
 import com.cyecize.summer.areas.validation.annotations.ConvertedBy;
 import com.cyecize.summer.areas.validation.annotations.Valid;
 import com.cyecize.summer.areas.validation.exceptions.ConstraintValidationException;
+import com.cyecize.summer.areas.validation.exceptions.ObjectBindingException;
 import com.cyecize.summer.areas.validation.interfaces.BindingResult;
 import com.cyecize.summer.areas.validation.interfaces.DataAdapter;
 import com.cyecize.summer.areas.validation.services.DataAdapterStorageService;
 import com.cyecize.summer.areas.validation.services.ObjectBindingService;
 import com.cyecize.summer.areas.validation.services.ObjectValidationService;
+import com.cyecize.summer.common.annotations.routing.CookieValue;
 import com.cyecize.summer.common.annotations.routing.ExceptionListener;
 import com.cyecize.summer.common.annotations.routing.PathVariable;
+import com.cyecize.summer.common.annotations.routing.RequestBody;
+import com.cyecize.summer.common.annotations.routing.RequestHeader;
 import com.cyecize.summer.common.annotations.routing.RequestParam;
+import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Parameter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -37,11 +45,15 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.cyecize.summer.constants.GeneralConstants.HTTP_REQUEST_RAW_BODY_PAYLOAD_PARAM;
+
 public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingService {
 
     private static final String CANNOT_INSTANTIATE_CLASS_FORMAT = "Cannot create an instance of class \"%s\" because it relies on dependencies.";
 
     private static final String EXCEPTION = "EXCEPTION";
+
+    private static final String NO_DEFAULT_SENTINEL = RequestParam.NO_DEFAULT;
 
     private final DependencyContainer dependencyContainer;
 
@@ -55,6 +67,8 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
 
     private final PrimitiveTypeDataResolver dataResolver;
 
+    private final ObjectMapper objectMapper;
+
     public ActionMethodInvokingServiceImpl(DependencyContainer dependencyContainer, ObjectBindingService bindingService,
                                            ObjectValidationService validationService, DataAdapterStorageService dataAdapters,
                                            Map<String, Set<ActionMethod>> actionMethods) {
@@ -65,6 +79,7 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
         this.dataAdapters = dataAdapters;
         this.actionMethods = actionMethods;
         this.dataResolver = new PrimitiveTypeDataResolver();
+        this.objectMapper = dependencyContainer.getService(ObjectMapper.class);
     }
 
     @Override
@@ -139,13 +154,44 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
 
         for (int i = 0; i < parameters.length; i++) {
             final Parameter parameter = parameters[i];
+
+            if (parameter.isAnnotationPresent(RequestBody.class)) {
+                final Object bodyObj = this.handleRequestBody(parameter, parameter.getAnnotation(RequestBody.class), request);
+                if (bodyObj != null && parameter.isAnnotationPresent(Valid.class)) {
+                    this.validationService.validateBindingModel(bodyObj, bindingResult);
+                }
+                this.validationService.validateParameter(parameter, bodyObj, bindingResult);
+                parameterInstances[i] = bodyObj;
+                continue;
+            }
+
+            if (parameter.isAnnotationPresent(RequestHeader.class)) {
+                final Object headerVal = this.handleRequestHeader(parameter, parameter.getAnnotation(RequestHeader.class), request);
+                this.validationService.validateParameter(parameter, headerVal, bindingResult);
+                parameterInstances[i] = headerVal;
+                continue;
+            }
+
+            if (parameter.isAnnotationPresent(CookieValue.class)) {
+                final Object cookieVal = this.handleCookieValue(parameter, parameter.getAnnotation(CookieValue.class), request);
+                this.validationService.validateParameter(parameter, cookieVal, bindingResult);
+                parameterInstances[i] = cookieVal;
+                continue;
+            }
+
             if (parameter.isAnnotationPresent(RequestParam.class)) {
-                parameterInstances[i] = this.handleRequestParam(parameter, parameter.getAnnotation(RequestParam.class), request);
+                final Object paramVal = this.handleRequestParam(parameter, parameter.getAnnotation(RequestParam.class), request);
+                this.validationService.validateParameter(parameter, paramVal, bindingResult);
+                parameterInstances[i] = paramVal;
                 continue;
             }
 
             if (parameter.isAnnotationPresent(PathVariable.class)) {
-                parameterInstances[i] = pathVariables.get(parameter.getName());
+                final PathVariable pv = parameter.getAnnotation(PathVariable.class);
+                final String key = pv.value().isEmpty() ? parameter.getName() : pv.value();
+                final Object pvVal = pathVariables.containsKey(key) ? pathVariables.get(key) : pathVariables.get(parameter.getName());
+                this.validationService.validateParameter(parameter, pvVal, bindingResult);
+                parameterInstances[i] = pvVal;
                 continue;
             }
 
@@ -194,8 +240,78 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
         return parameterInstances;
     }
 
+    private Object handleRequestBody(Parameter parameter, RequestBody requestBody, HttpSoletRequest request) {
+        String rawPayload = request.getBodyParam(HTTP_REQUEST_RAW_BODY_PAYLOAD_PARAM);
+        if ((rawPayload == null || rawPayload.isEmpty()) && request.getRawBodyBytes() != null && request.getRawBodyBytes().length > 0) {
+            if (parameter.getType() == byte[].class) {
+                return request.getRawBodyBytes();
+            }
+            rawPayload = new String(request.getRawBodyBytes(), StandardCharsets.UTF_8);
+        }
+
+        if (parameter.getType() == byte[].class) {
+            final byte[] bytes = request.getRawBodyBytes();
+            if ((bytes == null || bytes.length == 0) && requestBody.required()) {
+                throw new ObjectBindingException("Required request body is missing.");
+            }
+            return bytes != null ? bytes : new byte[0];
+        }
+
+        if (rawPayload == null || rawPayload.isBlank()) {
+            if (requestBody.required()) {
+                throw new ObjectBindingException("Required request body is missing.");
+            }
+            return null;
+        }
+
+        if (parameter.getType() == String.class) {
+            return rawPayload;
+        }
+
+        try {
+            final JavaType targetType = this.objectMapper.constructType(parameter.getParameterizedType());
+            return this.objectMapper.readValue(rawPayload, targetType);
+        } catch (Exception ex) {
+            throw new ObjectBindingException(
+                    "Could not deserialize @RequestBody into " + parameter.getParameterizedType().getTypeName(),
+                    ex
+            );
+        }
+    }
+
+    private Object handleRequestHeader(Parameter parameter, RequestHeader annotation, HttpSoletRequest request) {
+        final String headerName = annotation.value().isEmpty() ? parameter.getName() : annotation.value();
+        String raw = request.getHeader(headerName);
+        if (raw == null && !NO_DEFAULT_SENTINEL.equals(annotation.defaultValue())) {
+            raw = annotation.defaultValue();
+        }
+        if (raw == null) {
+            if (annotation.required()) {
+                throw new UnsatisfiedRequestParamException("Missing required header: " + headerName);
+            }
+            return this.dataResolver.defaultValue(parameter.getType());
+        }
+        return this.dataResolver.resolve(parameter.getType(), raw);
+    }
+
+    private Object handleCookieValue(Parameter parameter, CookieValue annotation, HttpSoletRequest request) {
+        final String cookieName = annotation.value().isEmpty() ? parameter.getName() : annotation.value();
+        final HttpCookie cookie = request.getCookie(cookieName);
+        String raw = cookie != null ? cookie.getValue() : null;
+        if (raw == null && !NO_DEFAULT_SENTINEL.equals(annotation.defaultValue())) {
+            raw = annotation.defaultValue();
+        }
+        if (raw == null) {
+            if (annotation.required()) {
+                throw new UnsatisfiedRequestParamException("Missing required cookie: " + cookieName);
+            }
+            return this.dataResolver.defaultValue(parameter.getType());
+        }
+        return this.dataResolver.resolve(parameter.getType(), raw);
+    }
+
     private Object handleRequestParam(Parameter parameter, RequestParam requestParam, HttpSoletRequest request) {
-        final String paramName = requestParam.value();
+        final String paramName = requestParam.value().isEmpty() ? parameter.getName() : requestParam.value();
 
         Map.Entry<String, String> matchingKeyValuePair = request.getQueryParameters().entrySet().stream()
                 .filter(kvp -> kvp.getKey().equals(paramName))
@@ -221,11 +337,13 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
             } else {
                 resultValue = this.dataResolver.resolve(parameter.getType(), matchingKeyValuePair.getValue());
             }
+        } else if (!NO_DEFAULT_SENTINEL.equals(requestParam.defaultValue())) {
+            resultValue = this.dataResolver.resolve(parameter.getType(), requestParam.defaultValue());
         }
 
         if (resultValue == null) {
             if (requestParam.required()) {
-                throw new UnsatisfiedRequestParamException(requestParam.value());
+                throw new UnsatisfiedRequestParamException(paramName);
             } else {
                 return this.dataResolver.defaultValue(parameter.getType());
             }
@@ -236,7 +354,9 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
 
     private Map<String, Object> getPathVariables(ActionMethod actionMethod, HttpSoletRequest request) {
         final Map<String, Object> pathVariables = new HashMap<>();
-        final Pattern routePattern = Pattern.compile(actionMethod.getPattern());
+        final Pattern routePattern = actionMethod.getCompiledPattern() != null
+                ? actionMethod.getCompiledPattern()
+                : Pattern.compile(actionMethod.getPattern());
         final Matcher routeMatcher = routePattern.matcher(request.getRelativeRequestURL());
         routeMatcher.find();
 
@@ -244,8 +364,9 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
             if (param.isAnnotationPresent(PathVariable.class)) {
                 final PathVariable pathVariable = param.getAnnotation(PathVariable.class);
 
-                final String pathParamName = pathVariable.value();
-                final String paramValue = routeMatcher.group(pathParamName);
+                final String pathParamName = pathVariable.value().isEmpty() ? param.getName() : pathVariable.value();
+                final String groupName = actionMethod.resolveGroupName(pathParamName);
+                final String paramValue = routeMatcher.group(groupName);
 
                 Object pathVariableValue = null;
                 if (param.isAnnotationPresent(ConvertedBy.class)) {
@@ -266,6 +387,7 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
                     throw new UnsatisfiedPathVariableParamException(actionMethod, pathVariable);
                 }
 
+                pathVariables.put(pathParamName, pathVariableValue);
                 pathVariables.put(param.getName(), pathVariableValue);
             }
         }
@@ -275,13 +397,28 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
 
     private ActionMethod findActionMethod(HttpSoletRequest request) {
         final String method = request.getMethod().toUpperCase();
-        if (!this.actionMethods.containsKey(method)) {
+        final String relativeUrl = request.getRelativeRequestURL();
+
+        ActionMethod matched = this.matchForHttpMethod(method, relativeUrl);
+        if (matched == null && "HEAD".equals(method)) {
+            // RFC 9110 §9.3.2: HEAD automatically falls back to GET routes (body suppressed by writer)
+            matched = this.matchForHttpMethod("GET", relativeUrl);
+        }
+        return matched;
+    }
+
+    private ActionMethod matchForHttpMethod(String method, String relativeUrl) {
+        final Set<ActionMethod> candidates = this.actionMethods.get(method);
+        if (candidates == null || candidates.isEmpty()) {
             return null;
         }
-
-        return this.actionMethods.get(method).stream()
-                .filter(action -> Pattern.matches(action.getPattern(), request.getRelativeRequestURL()))
-                .findFirst().orElse(null);
+        for (ActionMethod action : candidates) {
+            final Pattern compiled = action.getCompiledPattern();
+            if (compiled != null ? compiled.matcher(relativeUrl).matches() : Pattern.matches(action.getPattern(), relativeUrl)) {
+                return action;
+            }
+        }
+        return null;
     }
 
     private ActionMethod findActionMethod(List<Throwable> exceptionStack) {

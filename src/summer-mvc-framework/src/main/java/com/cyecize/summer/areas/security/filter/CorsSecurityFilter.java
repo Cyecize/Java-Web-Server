@@ -10,6 +10,9 @@ public class CorsSecurityFilter implements SecurityFilter {
     private final CorsConfiguration corsConfig;
 
     public CorsSecurityFilter(CorsConfiguration corsConfig) {
+        if (corsConfig != null) {
+            corsConfig.validate();
+        }
         this.corsConfig = corsConfig;
     }
 

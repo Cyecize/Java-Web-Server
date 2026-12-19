@@ -127,7 +127,7 @@ public class WebSocketRequestHandler implements RequestHandler {
         // 3. Prepare HttpSoletRequest (with existing HttpSession if present) & run HandshakeInterceptors
         final HttpSoletRequest soletRequest = new HttpSoletRequestImpl(request);
         soletRequest.setContextPath(endpoint.getContextPath());
-        final HttpSession existingSession = resolveExistingSession(request, endpoint.getSoletConfig());
+        final HttpSession existingSession = resolveExistingSession(request, endpoint.getSoletConfig(), endpoint.getContextPath());
         if (existingSession != null) {
             soletRequest.setSession(existingSession);
         }
@@ -345,7 +345,7 @@ public class WebSocketRequestHandler implements RequestHandler {
         }
     }
 
-    private static HttpSession resolveExistingSession(HttpRequest request, SoletConfig soletConfig) {
+    private static HttpSession resolveExistingSession(HttpRequest request, SoletConfig soletConfig, String contextPath) {
         if (request.getSession() != null && request.getSession().isValid()) {
             return request.getSession();
         }
@@ -356,7 +356,14 @@ public class WebSocketRequestHandler implements RequestHandler {
         if (!(storageObj instanceof HttpSessionStorage sessionStorage)) {
             return null;
         }
-        final HttpCookie cookie = request.getCookie(SESSION_COOKIE_NAME);
+        HttpCookie cookie = null;
+        if (contextPath != null && !contextPath.isEmpty() && !"/".equals(contextPath)) {
+            final String sanitized = contextPath.replaceAll("[^a-zA-Z0-9_-]", "_");
+            cookie = request.getCookie(SESSION_COOKIE_NAME + "_" + sanitized);
+        }
+        if (cookie == null) {
+            cookie = request.getCookie(SESSION_COOKIE_NAME);
+        }
         if (cookie == null || cookie.getValue() == null || cookie.getValue().isBlank()) {
             return null;
         }

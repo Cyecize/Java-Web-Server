@@ -51,6 +51,7 @@ public class SessionManagementServiceImpl implements SessionManagementService {
 
         final HttpSession session = request.getSession();
         final String cookieName = this.getSessionCookieName(request);
+        final boolean secureRequest = isSecureRequest(request);
 
         if (session.isValid()) {
             // Only persist & emit cookie if session already exists in storage or has attributes set
@@ -65,6 +66,7 @@ public class SessionManagementServiceImpl implements SessionManagementService {
             final HttpCookieImpl cookie = new HttpCookieImpl(cookieName, session.getId());
             cookie.setPath("/");
             cookie.setHttpOnly(true);
+            cookie.setSecure(secureRequest);
             cookie.setSameSite("Lax");
             cookie.setMaxAge(TimeUnit.DAYS.toSeconds(BroccolinaConstants.SESSION_EXPIRE_DAYS));
             cookie.setExpires(Instant.now().plus(BroccolinaConstants.SESSION_EXPIRE_DAYS, ChronoUnit.DAYS));
@@ -74,6 +76,7 @@ public class SessionManagementServiceImpl implements SessionManagementService {
             final HttpCookieImpl expired = new HttpCookieImpl(cookieName, "");
             expired.setPath("/");
             expired.setHttpOnly(true);
+            expired.setSecure(secureRequest);
             expired.setSameSite("Lax");
             expired.setMaxAge(0L);
             expired.setExpires(Instant.EPOCH);
@@ -106,5 +109,15 @@ public class SessionManagementServiceImpl implements SessionManagementService {
         }
         final String sanitized = ctx.replaceAll("[^a-zA-Z0-9_-]", "_");
         return SESSION_COOKIE_NAME + "_" + sanitized;
+    }
+
+    private static boolean isSecureRequest(HttpSoletRequest request) {
+        final String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        if (forwardedProto != null && !forwardedProto.isBlank()) {
+            final int comma = forwardedProto.indexOf(',');
+            final String first = (comma >= 0 ? forwardedProto.substring(0, comma) : forwardedProto).trim();
+            return "https".equalsIgnoreCase(first);
+        }
+        return false;
     }
 }

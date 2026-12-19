@@ -59,6 +59,7 @@ public class CsrfSecurityFilter implements SecurityFilter {
                 final HttpCookieImpl cookie = new HttpCookieImpl(this.config.getCookieName(), newToken);
                 cookie.setPath("/");
                 cookie.setHttpOnly(false); // Readable by JS SPA clients for X-XSRF-TOKEN header
+                cookie.setSecure(isHttpsProxyRequest(request));
                 cookie.setSameSite("Lax");
                 response.addCookie(cookie);
             }
@@ -89,5 +90,15 @@ public class CsrfSecurityFilter implements SecurityFilter {
         final byte[] bytes = new byte[24];
         SECURE_RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static boolean isHttpsProxyRequest(HttpSoletRequest request) {
+        final String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        if (forwardedProto != null && !forwardedProto.isBlank()) {
+            final int comma = forwardedProto.indexOf(',');
+            final String first = (comma >= 0 ? forwardedProto.substring(0, comma) : forwardedProto).trim();
+            return "https".equalsIgnoreCase(first);
+        }
+        return false;
     }
 }

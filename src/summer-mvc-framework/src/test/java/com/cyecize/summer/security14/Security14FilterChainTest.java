@@ -4,6 +4,7 @@ import com.cyecize.javache.JavacheConfigValue;
 import com.cyecize.javache.embedded.EmbeddedServer;
 import com.cyecize.javache.embedded.JavacheEmbedded;
 import com.cyecize.summer.areas.security.config.AntPathMatcher;
+import com.cyecize.summer.areas.security.config.CorsConfiguration;
 import com.cyecize.summer.areas.security.crypto.BCryptPasswordEncoder;
 import com.cyecize.summer.security14.stateful.StatefulSecurityApp;
 import com.cyecize.summer.security14.stateless.StatelessSecurityApp;
@@ -46,6 +47,10 @@ class Security14FilterChainTest {
         assertFalse(AntPathMatcher.matches("/files/*.txt", "/files/sub/readme.txt"));
         assertTrue(AntPathMatcher.matches("/v?/items", "/v1/items"));
         assertFalse(AntPathMatcher.matches("/v?/items", "/v10/items"));
+
+        // CORS wildcard + allowCredentials(true) must fail fast to prevent credentialed reflection
+        CorsConfiguration badCors = new CorsConfiguration().allowedOrigins("*").allowCredentials(true);
+        assertThrows(IllegalArgumentException.class, badCors::validate);
     }
 
     @Test
@@ -281,6 +286,27 @@ class Security14FilterChainTest {
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(401, replayOldSession.statusCode(),
                     "Replaying invalidated session cookie after logout must fail");
+
+            // 9. Behind TLS reverse proxy (X-Forwarded-Proto: https), both XSRF-TOKEN and JAVACHE_SESSION_ID include Secure
+            HttpResponse<String> httpsGet = basicClient.send(
+                    HttpRequest.newBuilder(URI.create(baseUrl + "/sec14-stateful/public"))
+                            .header("X-Forwarded-Proto", "https")
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, httpsGet.statusCode());
+            assertTrue(httpsGet.headers().allValues("Set-Cookie").stream()
+                            .anyMatch(c -> c.startsWith("XSRF-TOKEN=") && c.contains("Secure")),
+                    "XSRF-TOKEN must include Secure when X-Forwarded-Proto: https");
+
+            HttpResponse<String> httpsLogin = basicClient.send(
+                    HttpRequest.newBuilder(URI.create(baseUrl + "/sec14-stateful/session-login"))
+                            .header("X-Forwarded-Proto", "https")
+                            .POST(HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, httpsLogin.statusCode());
+            assertTrue(httpsLogin.headers().allValues("Set-Cookie").stream()
+                            .anyMatch(c -> c.startsWith("JAVACHE_SESSION_ID=") && c.contains("Secure") && c.contains("HttpOnly")),
+                    "JAVACHE_SESSION_ID must include Secure and HttpOnly when X-Forwarded-Proto: https");
         }
     }
 

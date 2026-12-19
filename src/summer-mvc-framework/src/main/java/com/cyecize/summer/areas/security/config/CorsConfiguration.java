@@ -79,6 +79,19 @@ public class CorsConfiguration {
         return this.allowCredentials;
     }
 
+    /**
+     * Prevents the classic CORS credential-theft misconfiguration where wildcard {@code "*"}
+     * is combined with {@code allowCredentials(true)}.
+     */
+    public void validate() {
+        if (this.allowCredentials && this.allowedOrigins.contains("*")) {
+            throw new IllegalArgumentException(
+                    "Invalid CORS configuration: allowedOrigins(\"*\") cannot be combined with allowCredentials(true). "
+                            + "List explicit trusted origins instead."
+            );
+        }
+    }
+
     public long getMaxAgeSeconds() {
         return this.maxAgeSeconds;
     }

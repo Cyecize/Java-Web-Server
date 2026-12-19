@@ -62,10 +62,25 @@ public class ServerInitializerImpl implements ServerInitializer {
                 this.configService
         );
 
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            server.stop();
+            closeContainerQuietly(com.cyecize.javache.api.IoC.getRequestHandlersDependencyContainer());
+            closeContainerQuietly(com.cyecize.javache.api.IoC.getJavacheDependencyContainer());
+        }, "javache-shutdown"));
+
         try {
             server.run();
         } catch (IOException ex) {
             this.loggingService.printStackTrace(ex);
+        }
+    }
+
+    private static void closeContainerQuietly(com.cyecize.ioc.services.DependencyContainer container) {
+        if (container != null) {
+            try {
+                container.close();
+            } catch (Exception ignored) {
+            }
         }
     }
 }

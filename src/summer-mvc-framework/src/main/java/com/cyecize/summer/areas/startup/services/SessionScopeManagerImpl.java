@@ -9,18 +9,16 @@ import com.cyecize.summer.common.extensions.SessionScopeFactory;
 
 import java.lang.reflect.Method;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SessionScopeManagerImpl implements SessionScopeManager {
 
-    private final Map<ServiceDetails, SessionScopeFactory> scopeFactoryByServiceDetails;
+    private final Map<ServiceDetails, SessionScopeFactory<?>> scopeFactoryByServiceDetails = new ConcurrentHashMap<>();
 
-    private DependencyContainer dependencyContainer;
+    private final DefaultSessionFactory defaultSessionFactory = new DefaultSessionFactory();
 
-    public SessionScopeManagerImpl() {
-        this.scopeFactoryByServiceDetails = new HashMap<>();
-    }
+    private volatile DependencyContainer dependencyContainer;
 
     @Override
     public void initialize(DependencyContainer dependencyContainer) {
@@ -29,30 +27,24 @@ public class SessionScopeManagerImpl implements SessionScopeManager {
                 .getServicesByLifeSpan(ServiceLifeSpan.SESSION);
 
         for (ServiceDetails serviceDetails : sessionScopedServices) {
-            this.scopeFactoryByServiceDetails.put(serviceDetails, this.getSessionFactory(serviceDetails));
+            this.scopeFactoryByServiceDetails.put(serviceDetails, this.resolveSessionFactory(serviceDetails));
         }
     }
 
     @Override
-    public void setSessionScopedServices(HttpSoletRequest request) {
-
-        for (Map.Entry<ServiceDetails, SessionScopeFactory> kvp : this.scopeFactoryByServiceDetails.entrySet()) {
-            final SessionScopeFactory<?> sessionScopeFactory = kvp.getValue();
-            final ServiceDetails serviceDetails = kvp.getKey();
-
-            serviceDetails.setInstance(sessionScopeFactory.getInstance(
-                    serviceDetails,
-                    request,
-                    this.dependencyContainer
-            ));
-        }
+    public Object getSessionScopedInstance(ServiceDetails serviceDetails, HttpSoletRequest request) {
+        final SessionScopeFactory<?> factory = this.scopeFactoryByServiceDetails.computeIfAbsent(
+                serviceDetails,
+                this::resolveSessionFactory
+        );
+        return factory.getInstance(serviceDetails, request, this.dependencyContainer);
     }
 
-    private SessionScopeFactory getSessionFactory(ServiceDetails serviceDetails) {
-        SessionScopeFactory sessionScopeFactory = null;
+    private SessionScopeFactory<?> resolveSessionFactory(ServiceDetails serviceDetails) {
+        SessionScopeFactory<?> sessionScopeFactory = null;
 
-        if (serviceDetails instanceof ServiceBeanDetails) {
-            final Method originMethod = ((ServiceBeanDetails) serviceDetails).getOriginMethod();
+        if (serviceDetails instanceof ServiceBeanDetails beanDetails) {
+            final Method originMethod = beanDetails.getOriginMethod();
             if (originMethod.isAnnotationPresent(SessionFactory.class)) {
                 sessionScopeFactory = this.dependencyContainer.getService(originMethod.getAnnotation(SessionFactory.class).value());
             }
@@ -61,10 +53,6 @@ public class SessionScopeManagerImpl implements SessionScopeManager {
             sessionScopeFactory = this.dependencyContainer.getService(sessionFactory.value());
         }
 
-        if (sessionScopeFactory == null) {
-            sessionScopeFactory = new DefaultSessionFactory();
-        }
-
-        return sessionScopeFactory;
+        return sessionScopeFactory != null ? sessionScopeFactory : this.defaultSessionFactory;
     }
 }

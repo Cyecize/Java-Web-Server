@@ -11,6 +11,14 @@ public final class UserDetailsContextHolder {
     }
 
     public static void setUserDetails(UserDetails userDetails) {
-        userDetailsContainer.set(userDetails);
+        if (userDetails == null) {
+            userDetailsContainer.remove();
+        } else {
+            userDetailsContainer.set(userDetails);
+        }
+    }
+
+    public static void clear() {
+        userDetailsContainer.remove();
     }
 }

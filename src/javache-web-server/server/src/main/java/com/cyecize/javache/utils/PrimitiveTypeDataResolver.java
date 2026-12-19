@@ -6,37 +6,30 @@ public class PrimitiveTypeDataResolver {
 
     private static final String CANNOT_CONVERT_PARAMETER_FORMAT = "Cannot convert \"%s\" into %s type.";
 
-    private Class<?> currentType;
-
-    private String currentData;
-
     public Object resolve(Class<?> primitiveType, String data) {
-        this.currentType = primitiveType;
-        this.currentData = data;
-
         if (primitiveType == byte.class || primitiveType == Byte.class) {
-            return this.tryParse(() -> Byte.parseByte(data));
+            return tryParse(primitiveType, data, () -> Byte.parseByte(data));
         }
         if (primitiveType == short.class || primitiveType == Short.class) {
-            return this.tryParse(() -> Short.parseShort(data));
+            return tryParse(primitiveType, data, () -> Short.parseShort(data));
         }
         if (primitiveType == int.class || primitiveType == Integer.class) {
-            return this.tryParse(() -> Integer.parseInt(data));
+            return tryParse(primitiveType, data, () -> Integer.parseInt(data));
         }
         if (primitiveType == long.class || primitiveType == Long.class) {
-            return this.tryParse((() -> Long.parseLong(data)));
+            return tryParse(primitiveType, data, () -> Long.parseLong(data));
         }
         if (primitiveType == float.class || primitiveType == Float.class) {
-            return this.tryParse((() -> Float.parseFloat(data)));
+            return tryParse(primitiveType, data, () -> Float.parseFloat(data));
         }
         if (primitiveType == double.class || primitiveType == Double.class) {
-            return this.tryParse((() -> Double.parseDouble(data)));
+            return tryParse(primitiveType, data, () -> Double.parseDouble(data));
         }
         if (primitiveType == boolean.class || primitiveType == Boolean.class) {
-            return this.tryParse((() -> Boolean.parseBoolean(data)));
+            return tryParse(primitiveType, data, () -> Boolean.parseBoolean(data));
         }
         if (primitiveType == char.class || primitiveType == Character.class) {
-            return this.tryParse((() -> data.charAt(0)));
+            return tryParse(primitiveType, data, () -> data.charAt(0));
         }
         if (primitiveType == String.class) {
             return data;
@@ -45,12 +38,12 @@ public class PrimitiveTypeDataResolver {
         return null;
     }
 
-    private Object tryParse(Supplier<Object> function) {
+    private static Object tryParse(Class<?> type, String data, Supplier<Object> function) {
         try {
             return function.get();
         } catch (Exception ex) {
             throw new IllegalArgumentException(String.format(
-                    CANNOT_CONVERT_PARAMETER_FORMAT, this.currentData, this.currentType.getName()
+                    CANNOT_CONVERT_PARAMETER_FORMAT, data, type.getName()
             ));
         }
     }

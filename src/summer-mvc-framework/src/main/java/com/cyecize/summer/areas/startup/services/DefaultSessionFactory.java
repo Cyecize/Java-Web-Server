@@ -6,35 +6,42 @@ import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.summer.common.annotations.SessionFactory;
 import com.cyecize.summer.common.extensions.SessionScopeFactory;
 
-import java.util.Hashtable;
-
 /**
- * Default service for storing session scoped beans.
- * This service will not be used if the user specifies his own session factory with {@link SessionFactory}.
+ * Default service for storing session-scoped beans directly inside {@link HttpSession} attributes.
+ * Automatically frees beans when a session expires or is invalidated (preventing memory leaks)
+ * while synchronizing only on the individual user's session during creation.
+ * <p>
+ * This service is bypassed if the user specifies a custom {@link SessionFactory}.
  */
 public class DefaultSessionFactory implements SessionScopeFactory<Object> {
 
-    private final Hashtable<String, Object> instancesBySession;
-
-    public DefaultSessionFactory() {
-        this.instancesBySession = new Hashtable<>();
-    }
+    private static final String SESSION_BEAN_PREFIX = "__SUMMER_SESSION_BEAN__:";
 
     @Override
     public Object getInstance(ServiceDetails serviceDetails, HttpSoletRequest request,
                               DependencyContainer dependencyContainer) {
         final HttpSession session = request.getSession();
+        final String attrKey = SESSION_BEAN_PREFIX
+                + serviceDetails.getServiceType().getName()
+                + ":"
+                + (serviceDetails.getInstanceName() != null ? serviceDetails.getInstanceName() : "");
 
-        if (this.instancesBySession.containsKey(session.getId())) {
-            return this.instancesBySession.get(session.getId());
+        Object existing = session.getAttribute(attrKey);
+        if (existing != null) {
+            return existing;
         }
 
-        final Object instance = dependencyContainer.getNewInstance(
-                serviceDetails.getServiceType(),
-                serviceDetails.getInstanceName()
-        );
-
-        this.instancesBySession.put(session.getId(), instance);
-        return instance;
+        synchronized (session) {
+            existing = session.getAttribute(attrKey);
+            if (existing != null) {
+                return existing;
+            }
+            final Object instance = dependencyContainer.getNewInstance(
+                    serviceDetails.getServiceType(),
+                    serviceDetails.getInstanceName()
+            );
+            session.addAttribute(attrKey, instance);
+            return instance;
+        }
     }
 }

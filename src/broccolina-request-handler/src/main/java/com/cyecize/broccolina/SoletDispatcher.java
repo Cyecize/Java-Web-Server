@@ -7,6 +7,7 @@ import com.cyecize.http.HttpRequest;
 import com.cyecize.http.HttpResponse;
 import com.cyecize.http.HttpStatus;
 import com.cyecize.ioc.annotations.Autowired;
+import com.cyecize.ioc.annotations.PreDestroy;
 import com.cyecize.ioc.annotations.Service;
 import com.cyecize.javache.JavacheConfigValue;
 import com.cyecize.javache.api.IoC;
@@ -48,6 +49,8 @@ public class SoletDispatcher implements RequestHandler {
 
     private final boolean trackResources;
 
+    private volatile java.util.Map<String, HttpSolet> loadedSolets = java.util.Collections.emptyMap();
+
     @Autowired
     public SoletDispatcher(ApplicationLoadingService applicationLoadingService, JavacheConfigService configService,
                            SessionManagementService sessionManagementService, SoletCandidateFinder soletCandidateFinder,
@@ -63,8 +66,10 @@ public class SoletDispatcher implements RequestHandler {
     @Override
     public void init() {
         try {
+            final java.util.Map<String, HttpSolet> solets = this.applicationLoadingService.loadApplications(this.createSoletConfig());
+            this.loadedSolets = solets;
             this.soletCandidateFinder.init(
-                    this.applicationLoadingService.loadApplications(this.createSoletConfig()),
+                    solets,
                     this.applicationLoadingService.getApplicationNames()
             );
 
@@ -73,6 +78,17 @@ public class SoletDispatcher implements RequestHandler {
             );
         } catch (IOException e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    @PreDestroy
+    public void destroy() {
+        for (HttpSolet solet : this.loadedSolets.values()) {
+            try {
+                solet.destroy();
+            } catch (Throwable t) {
+                this.loggingService.printStackTrace(t);
+            }
         }
     }
 
@@ -138,9 +154,13 @@ public class SoletDispatcher implements RequestHandler {
             if (response.getStatusCode() == null || response.getStatusCode() == HttpStatus.OK) {
                 response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
             }
+            return true;
+        } finally {
+            try {
+                solet.afterService();
+            } catch (Throwable ignored) {
+            }
         }
-
-        return true;
     }
 
     /**

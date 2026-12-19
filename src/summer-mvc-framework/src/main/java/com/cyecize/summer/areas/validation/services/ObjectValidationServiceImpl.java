@@ -90,7 +90,10 @@ public class ObjectValidationServiceImpl implements ObjectValidationService {
                 }
 
                 final Constraint constraint = currentAnnotation.annotationType().getAnnotation(Constraint.class);
-                final ConstraintValidator validator = this.dependencyContainer.getService(constraint.validatedBy());
+                ConstraintValidator validator = this.dependencyContainer.getNewInstance(constraint.validatedBy());
+                if (validator == null) {
+                    validator = this.dependencyContainer.getService(constraint.validatedBy());
+                }
 
                 if (validator == null) {
                     throw new ErrorDuringValidationException(String.format(

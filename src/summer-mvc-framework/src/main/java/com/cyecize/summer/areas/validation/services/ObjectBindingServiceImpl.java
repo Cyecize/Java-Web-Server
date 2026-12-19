@@ -36,7 +36,7 @@ public class ObjectBindingServiceImpl implements ObjectBindingService {
 
     private final ObjectMapper objectMapper;
 
-    private String assetsDir;
+    private volatile String assetsDir;
 
     public ObjectBindingServiceImpl(DependencyContainer dependencyContainer, DataAdapterStorageService dataAdapters) {
         this.dependencyContainer = dependencyContainer;

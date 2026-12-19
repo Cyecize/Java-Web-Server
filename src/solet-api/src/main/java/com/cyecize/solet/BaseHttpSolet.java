@@ -4,15 +4,14 @@ import com.cyecize.http.HttpStatus;
 
 public abstract class BaseHttpSolet implements HttpSolet {
 
-    private boolean isInitialized;
+    private volatile boolean isInitialized;
 
-    private boolean hasIntercepted;
+    private final ThreadLocal<Boolean> hasIntercepted = ThreadLocal.withInitial(() -> Boolean.TRUE);
 
     private SoletConfig soletConfig;
 
     protected BaseHttpSolet() {
         this.isInitialized = false;
-        this.setHasIntercepted(true);
     }
 
     /**
@@ -41,8 +40,16 @@ public abstract class BaseHttpSolet implements HttpSolet {
         this.functionalityNotFound(request, response);
     }
 
+    protected void doHead(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
+        this.doGet(request, response);
+    }
+
+    protected void doOptions(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
+        this.functionalityNotFound(request, response);
+    }
+
     protected void setHasIntercepted(boolean hasIntercepted) {
-        this.hasIntercepted = hasIntercepted;
+        this.hasIntercepted.set(hasIntercepted);
     }
 
     @Override
@@ -59,7 +66,12 @@ public abstract class BaseHttpSolet implements HttpSolet {
 
     @Override
     public boolean hasIntercepted() {
-        return this.hasIntercepted;
+        return Boolean.TRUE.equals(this.hasIntercepted.get());
+    }
+
+    @Override
+    public void afterService() {
+        this.hasIntercepted.remove();
     }
 
     @Override
@@ -69,6 +81,7 @@ public abstract class BaseHttpSolet implements HttpSolet {
 
     @Override
     public void service(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
+        this.setHasIntercepted(true);
         switch (request.getMethod().toUpperCase()) {
             case "GET":
                 this.doGet(request, response);
@@ -81,6 +94,12 @@ public abstract class BaseHttpSolet implements HttpSolet {
                 break;
             case "DELETE":
                 this.doDelete(request, response);
+                break;
+            case "HEAD":
+                this.doHead(request, response);
+                break;
+            case "OPTIONS":
+                this.doOptions(request, response);
                 break;
             default:
                 this.functionalityNotFound(request, response);

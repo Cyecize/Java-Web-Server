@@ -11,5 +11,13 @@ public interface ActionMethodInvokingService {
 
     ActionInvokeResult invokeMethod(ActionMethod method);
 
+    default ActionInvokeResult invokeMethod(ActionMethod method, HttpSoletRequest request) {
+        return this.invokeMethod(method);
+    }
+
     ActionInvokeResult invokeMethod(Exception ex);
+
+    default ActionInvokeResult invokeMethod(Exception ex, HttpSoletRequest request) {
+        return this.invokeMethod(ex);
+    }
 }

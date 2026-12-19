@@ -36,9 +36,9 @@ public abstract class DispatcherSolet implements HttpSolet {
 
     private RequestProcessor requestProcessor;
 
-    private boolean hasIntercepted;
+    private final ThreadLocal<Boolean> hasIntercepted = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
-    private boolean hasInitialized;
+    private volatile boolean hasInitialized;
 
     protected SoletConfig soletConfig;
 
@@ -48,11 +48,12 @@ public abstract class DispatcherSolet implements HttpSolet {
     }
 
     /**
-     * Called on every request.
+     * Called concurrently on every request (each running on its own Virtual Thread with an
+     * isolated thread-local {@code RequestContext}).
      */
     @Override
-    public synchronized final void service(HttpSoletRequest request, HttpSoletResponse response) {
-        this.hasIntercepted = this.requestProcessor.processRequest(request, response);
+    public final void service(HttpSoletRequest request, HttpSoletResponse response) {
+        this.hasIntercepted.set(this.requestProcessor.processRequest(request, response));
     }
 
     @Override
@@ -62,7 +63,19 @@ public abstract class DispatcherSolet implements HttpSolet {
 
     @Override
     public final boolean hasIntercepted() {
-        return this.hasIntercepted;
+        return Boolean.TRUE.equals(this.hasIntercepted.get());
+    }
+
+    @Override
+    public final void afterService() {
+        this.hasIntercepted.remove();
+    }
+
+    @Override
+    public void destroy() {
+        if (this.dependencyContainer != null) {
+            this.dependencyContainer.close();
+        }
     }
 
     @Override

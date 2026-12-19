@@ -3,11 +3,12 @@ package com.cyecize.summer.areas.validation.constraints;
 import com.cyecize.summer.areas.validation.exceptions.ErrorDuringValidationException;
 import com.cyecize.summer.areas.validation.interfaces.ConstraintValidator;
 import com.cyecize.summer.common.annotations.Component;
+import com.cyecize.summer.common.enums.ServiceLifeSpan;
 import com.cyecize.summer.utils.ReflectionUtils;
 
 import java.lang.reflect.Field;
 
-@Component
+@Component(lifespan = ServiceLifeSpan.PROTOTYPE)
 public class FieldMatchConstraint implements ConstraintValidator<FieldMatch, Object> {
 
     private static final String MATCHING_FIELD_NOT_FOUND_FORMAT = "Field \"%s\" was not found";

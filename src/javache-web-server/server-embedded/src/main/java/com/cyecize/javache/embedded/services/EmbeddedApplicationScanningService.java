@@ -88,11 +88,17 @@ public class EmbeddedApplicationScanningService implements ApplicationScanningSe
                     .replace(".class", "")
                     .replace("/", ".");
 
+            final String scanPackageFilter = this.configService.getConfigParamString("EMBEDDED_SCAN_PACKAGE");
+            if (scanPackageFilter != null && !scanPackageFilter.isBlank() && !className.startsWith(scanPackageFilter + ".")) {
+                return;
+            }
 
             final Class currentClassFile = Class
-                    .forName(className, true, Thread.currentThread().getContextClassLoader());
+                    .forName(className, false, Thread.currentThread().getContextClassLoader());
 
-            if (HttpSolet.class.isAssignableFrom(currentClassFile)) {
+            if (HttpSolet.class.isAssignableFrom(currentClassFile)
+                    && !currentClassFile.isInterface()
+                    && !java.lang.reflect.Modifier.isAbstract(currentClassFile.getModifiers())) {
                 this.soletClasses.get(this.rootAppName).add(currentClassFile);
             }
         }

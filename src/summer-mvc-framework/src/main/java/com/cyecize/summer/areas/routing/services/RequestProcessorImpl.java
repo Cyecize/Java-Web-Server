@@ -5,6 +5,8 @@ import com.cyecize.http.HttpSession;
 import com.cyecize.http.HttpStatus;
 import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.solet.HttpSoletResponse;
+import com.cyecize.solet.SoletConfig;
+import com.cyecize.solet.SoletConstants;
 import com.cyecize.solet.SoletLogger;
 import com.cyecize.summer.areas.routing.exceptions.ActionInvocationException;
 import com.cyecize.summer.areas.routing.models.ActionInvokeResult;
@@ -12,11 +14,10 @@ import com.cyecize.summer.areas.routing.models.ActionMethod;
 import com.cyecize.summer.areas.security.UserDetailsContextHolder;
 import com.cyecize.summer.areas.security.interfaces.UserDetails;
 import com.cyecize.summer.areas.security.models.Principal;
+import com.cyecize.summer.areas.startup.context.RequestContext;
+import com.cyecize.summer.areas.startup.context.RequestContextHolder;
 import com.cyecize.summer.areas.startup.services.DependencyContainer;
-import com.cyecize.summer.areas.startup.services.SessionScopeManager;
-import com.cyecize.summer.areas.startup.services.SessionScopeManagerImpl;
 import com.cyecize.summer.areas.validation.interfaces.BindingResult;
-import com.cyecize.summer.common.enums.ServiceLifeSpan;
 import com.cyecize.summer.common.models.Model;
 import com.cyecize.summer.common.models.RedirectAttributes;
 import com.cyecize.summer.constants.RoutingConstants;
@@ -24,13 +25,13 @@ import com.cyecize.summer.constants.SecurityConstants;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
-import java.util.regex.Pattern;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 public class RequestProcessorImpl implements RequestProcessor {
 
     private final SoletLogger soletLogger;
-
-    private final SessionScopeManager sessionScopeManager;
 
     private final ActionMethodInvokingService methodInvokingService;
 
@@ -45,9 +46,6 @@ public class RequestProcessorImpl implements RequestProcessor {
                                 InterceptorInvokerService interceptorService,
                                 DependencyContainer dependencyContainer) {
         this.soletLogger = soletLogger;
-        this.sessionScopeManager = new SessionScopeManagerImpl();
-        this.sessionScopeManager.initialize(dependencyContainer);
-
         this.methodInvokingService = methodInvokingService;
         this.methodResultHandler = methodResultHandler;
         this.interceptorService = interceptorService;
@@ -56,60 +54,45 @@ public class RequestProcessorImpl implements RequestProcessor {
 
     @Override
     public boolean processRequest(HttpSoletRequest request, HttpSoletResponse response) {
-        this.updatePlatformBeans(request, response);
-        this.loadSecurityContext(request);
-        this.dependencyContainer.clearFlashServices();
-        this.dependencyContainer.reloadServices(ServiceLifeSpan.REQUEST);
-
-        this.sessionScopeManager.setSessionScopedServices(request);
+        final RequestContext requestContext = new RequestContext(request, response);
+        RequestContextHolder.setContext(requestContext);
 
         try {
-            if (this.interceptorService.preHandle(request, response, dependencyContainer)) {
-                if (!this.executeActionMethod(request, response)) {
-                    return false;
+            this.loadSecurityContext(request);
+
+            try {
+                if (this.interceptorService.preHandle(request, response, this.dependencyContainer)) {
+                    if (!this.executeActionMethod(request, response)) {
+                        return false;
+                    }
+                }
+            } catch (Exception ex) {
+                try {
+                    this.processException(ex, request, response);
+                } catch (Exception exception) {
+                    this.whitePageException(response, exception);
                 }
             }
-        } catch (Exception ex) {
-            try {
-                this.processException(ex);
-            } catch (Exception exception) {
-                this.whitePageException(response, exception);
-            }
+
+            this.setSessionAttributes(request);
+            return true;
+        } finally {
+            RequestContextHolder.clear();
         }
-
-        this.setSessionAttributes(request);
-        return true;
     }
 
     /**
-     * Updates request beans on every request.
-     */
-    private void updatePlatformBeans(HttpSoletRequest request, HttpSoletResponse response) {
-        this.dependencyContainer.update(HttpSoletRequest.class, request);
-        this.dependencyContainer.update(HttpSoletResponse.class, response);
-        this.dependencyContainer.update(HttpSession.class, request.getSession());
-    }
-
-    /**
-     * Sets the {@link UserDetails} object, that is stored in the session, to the user details context.
-     * This should be called on every request to ensure the correct user is set for the correct request.
-     * If there is no user saved in the session, then the context holder will be cleared.
-     *
-     * @param request - current request.
+     * Loads the {@link UserDetails} stored in the session into the thread-local security context.
+     * Cleared unconditionally in {@code RequestContextHolder.clear()} in {@code finally}.
      */
     private void loadSecurityContext(HttpSoletRequest request) {
         final HttpSession session = request.getSession();
-        final UserDetails user = (UserDetails) session.getAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY);
+        final UserDetails user = session != null
+                ? (UserDetails) session.getAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY)
+                : null;
         UserDetailsContextHolder.setUserDetails(user);
     }
 
-    /**
-     * Finds an action method.
-     * Runs interceptors' preHandle.
-     * Invokes method.
-     * Handles invocation result.
-     * Runs interceptors' postHandle.
-     */
     private boolean executeActionMethod(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
         final ActionMethod method = this.methodInvokingService.findAction(request);
 
@@ -121,30 +104,23 @@ public class RequestProcessorImpl implements RequestProcessor {
             return true;
         }
 
-        final ActionInvokeResult result = this.methodInvokingService.invokeMethod(method);
+        final ActionInvokeResult result = this.methodInvokingService.invokeMethod(method, request);
 
         this.methodResultHandler.handleActionResult(result);
         this.interceptorService.postHandle(request, response, result, this.dependencyContainer.getService(Model.class));
         return true;
     }
 
-    /**
-     * Looks for exception listeners and calls whitePageError, if no listener is found.
-     * If a listener is found, proceeds to handle the actionResult.
-     */
-    private void processException(Exception ex) {
-        final ActionInvokeResult exResult = this.methodInvokingService.invokeMethod(ex);
+    private void processException(Exception ex, HttpSoletRequest request, HttpSoletResponse response) {
+        final ActionInvokeResult exResult = this.methodInvokingService.invokeMethod(ex, request);
         if (exResult == null) {
-            this.whitePageException(this.dependencyContainer.getService(HttpSoletResponse.class), ex);
+            this.whitePageException(response, ex);
             return;
         }
 
         this.methodResultHandler.handleActionResult(exResult);
     }
 
-    /**
-     * Called when no exceptionListener has been found for a given exception.
-     */
     private void whitePageException(HttpSoletResponse response, Throwable ex) {
         if (ex instanceof ActionInvocationException && ex.getCause() != null) {
             ex = ex.getCause();
@@ -156,11 +132,11 @@ public class RequestProcessorImpl implements RequestProcessor {
         final boolean showDetails = this.shouldPrintExceptions();
         if (showDetails) {
             final ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            try (PrintWriter printWriter = new PrintWriter(outputStream, true, java.nio.charset.StandardCharsets.UTF_8)) {
+            try (PrintWriter printWriter = new PrintWriter(outputStream, true, StandardCharsets.UTF_8)) {
                 ex.printStackTrace(printWriter);
             }
             final String safeMsg = escapeHtml(ex.getMessage());
-            final String safeTrace = escapeHtml(outputStream.toString(java.nio.charset.StandardCharsets.UTF_8))
+            final String safeTrace = escapeHtml(outputStream.toString(StandardCharsets.UTF_8))
                     .replace("\r\n", "<br>")
                     .replace("\n", "<br>");
             response.setContent(String.format("<h1>Uncaught exception \"%s\".</h1><br><pre>%s</pre>", safeMsg, safeTrace));
@@ -173,17 +149,17 @@ public class RequestProcessorImpl implements RequestProcessor {
 
     private boolean shouldPrintExceptions() {
         try {
-            final com.cyecize.solet.SoletConfig cfg = this.dependencyContainer.getService(com.cyecize.solet.SoletConfig.class);
+            final SoletConfig cfg = this.dependencyContainer.getService(SoletConfig.class);
             if (cfg == null) {
                 return true;
             }
-            final Object srvCfg = cfg.getAttribute(com.cyecize.solet.SoletConstants.SOLET_CONFIG_SERVER_CONFIG_SERVICE_KEY);
+            final Object srvCfg = cfg.getAttribute(SoletConstants.SOLET_CONFIG_SERVER_CONFIG_SERVICE_KEY);
             if (srvCfg == null) {
                 return true;
             }
-            final java.lang.reflect.Method m = srvCfg.getClass().getMethod("getConfigParams");
+            final Method m = srvCfg.getClass().getMethod("getConfigParams");
             @SuppressWarnings("unchecked")
-            final java.util.Map<String, Object> params = (java.util.Map<String, Object>) m.invoke(srvCfg);
+            final Map<String, Object> params = (Map<String, Object>) m.invoke(srvCfg);
             final Object val = params.get("JAVACHE_PRINT_EXCEPTIONS");
             return val == null || Boolean.parseBoolean(val.toString());
         } catch (Exception ignored) {
@@ -203,17 +179,21 @@ public class RequestProcessorImpl implements RequestProcessor {
     }
 
     private void setSessionAttributes(HttpRequest request) {
-        request.getSession().addAttribute(
+        final HttpSession session = request.getSession();
+        if (session == null || !session.isValid()) {
+            return;
+        }
+        session.addAttribute(
                 SecurityConstants.SESSION_USER_DETAILS_KEY,
                 this.dependencyContainer.getService(Principal.class).getUser()
         );
-        request.getSession().addAttribute(
+        session.addAttribute(
                 RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID,
                 this.dependencyContainer.getService(RedirectAttributes.class).getAttributes()
         );
-        request.getSession().addAttribute(
+        session.addAttribute(
                 RoutingConstants.BINDING_ERRORS_SESSION_ID,
-                dependencyContainer.getService(BindingResult.class).getErrors()
+                this.dependencyContainer.getService(BindingResult.class).getErrors()
         );
     }
 }

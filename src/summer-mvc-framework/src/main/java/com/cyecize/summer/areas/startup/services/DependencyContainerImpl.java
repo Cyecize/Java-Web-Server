@@ -1,18 +1,19 @@
 package com.cyecize.summer.areas.startup.services;
 
 import com.cyecize.ioc.models.ServiceDetails;
+import com.cyecize.summer.areas.startup.context.RequestContext;
+import com.cyecize.summer.areas.startup.context.RequestContextHolder;
 import com.cyecize.summer.common.annotations.Bean;
 import com.cyecize.summer.common.enums.ServiceLifeSpan;
 import com.cyecize.summer.constants.IocConstants;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public class DependencyContainerImpl implements DependencyContainer {
@@ -21,16 +22,20 @@ public class DependencyContainerImpl implements DependencyContainer {
 
     private final Map<ServiceLifeSpan, Collection<ServiceDetails>> cachedServicesByLifespan;
 
-    private final Collection<Object> flashServices;
-
     public DependencyContainerImpl(com.cyecize.ioc.services.DependencyContainer dependencyContainer) {
         this.dependencyContainer = dependencyContainer;
-        this.cachedServicesByLifespan = new HashMap<>();
-        this.flashServices = new ArrayList<>();
+        this.cachedServicesByLifespan = new ConcurrentHashMap<>();
     }
 
     @Override
     public void reloadServices(ServiceLifeSpan lifeSpan) {
+        if (lifeSpan == ServiceLifeSpan.REQUEST) {
+            final RequestContext ctx = RequestContextHolder.getContext();
+            if (ctx != null) {
+                ctx.clearRequestScopedBeans();
+            }
+            return;
+        }
         for (ServiceDetails serviceDetails : this.getServicesByLifeSpan(lifeSpan)) {
             this.reload(serviceDetails);
         }
@@ -38,50 +43,51 @@ public class DependencyContainerImpl implements DependencyContainer {
 
     @Override
     public void addFlashService(Object service) {
-        this.flashServices.add(service);
+        final RequestContext ctx = RequestContextHolder.getContext();
+        if (ctx != null) {
+            ctx.addFlashService(service);
+        }
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public <T> T getFlashService(Class<?> serviceType) {
-        for (Object flashService : this.flashServices) {
-            if (serviceType.isAssignableFrom(flashService.getClass())) {
-                return (T) flashService;
-            }
-        }
-
-        return null;
+        final RequestContext ctx = RequestContextHolder.getContext();
+        return ctx != null ? ctx.getFlashService(serviceType) : null;
     }
 
     @Override
     public void clearFlashServices() {
-        this.flashServices.clear();
+        final RequestContext ctx = RequestContextHolder.getContext();
+        if (ctx != null) {
+            ctx.clearFlashServices();
+        }
     }
 
     @Override
     public Collection<ServiceDetails> getServicesByLifeSpan(ServiceLifeSpan serviceLifeSpan) {
-        if (!this.cachedServicesByLifespan.containsKey(serviceLifeSpan)) {
+        return this.cachedServicesByLifespan.computeIfAbsent(serviceLifeSpan, ls -> {
             final Set<ServiceDetails> servicesByAnnotation = new HashSet<>();
 
             for (Class<? extends Annotation> serviceAnnotation : IocConstants.SERVICE_ANNOTATIONS) {
                 servicesByAnnotation.addAll(this.getServicesByAnnotation(serviceAnnotation)
                         .stream()
-                        .filter(sd -> this.filterServiceDetails(sd, serviceLifeSpan))
+                        .filter(sd -> this.filterServiceDetails(sd, ls))
                         .collect(Collectors.toSet()));
             }
 
             servicesByAnnotation.addAll(this.getServicesByAnnotation(Bean.class).stream()
-                    .filter(sd -> this.filterServiceDetails(sd, serviceLifeSpan))
+                    .filter(sd -> this.filterServiceDetails(sd, ls))
                     .collect(Collectors.toList())
             );
 
-            this.cachedServicesByLifespan.put(serviceLifeSpan, servicesByAnnotation);
-        }
-
-        return this.cachedServicesByLifespan.get(serviceLifeSpan);
+            return servicesByAnnotation;
+        });
     }
 
     private boolean filterServiceDetails(ServiceDetails sd, ServiceLifeSpan serviceLifeSpan) {
+        if (sd.getAnnotation() == null) {
+            return false;
+        }
         try {
             final Method method = sd.getAnnotation().annotationType()
                     .getDeclaredMethod(IocConstants.SERVICE_ANNOTATION_LIFESPAN_METHOD_NAME);
@@ -90,6 +96,8 @@ public class DependencyContainerImpl implements DependencyContainer {
             final ServiceLifeSpan lifeSpan = (ServiceLifeSpan) method.invoke(sd.getAnnotation());
 
             return lifeSpan == serviceLifeSpan;
+        } catch (NoSuchMethodException e) {
+            return false;
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -168,5 +176,10 @@ public class DependencyContainerImpl implements DependencyContainer {
     @Override
     public Collection<ServiceDetails> getAllServices() {
         return this.dependencyContainer.getAllServices();
+    }
+
+    @Override
+    public void close() {
+        this.dependencyContainer.close();
     }
 }

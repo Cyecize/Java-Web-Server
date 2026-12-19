@@ -16,7 +16,7 @@ public class SoletLoggerDependencyResolver implements DependencyResolver {
 
     @Override
     public boolean canResolve(DependencyParam dependencyParam) {
-        return dependencyParam.getDependencyType().isAssignableFrom(SoletLogger.class);
+        return SoletLogger.class.equals(dependencyParam.getDependencyType());
     }
 
     @Override

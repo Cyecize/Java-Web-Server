@@ -47,24 +47,27 @@ public class UploadedFileImpl implements UploadedFile {
             throw new IOException(FILE_IS_NULL_MSG);
         }
 
+        final File canonicalAssetsRoot = new File(this.assetsDir).getCanonicalFile();
         final String pathToFile = PathUtils.appendPath(
                 this.assetsDir,
                 relativePath
         );
 
-        final File dirs = new File(pathToFile);
+        final File dirs = new File(pathToFile).getCanonicalFile();
+        if (!dirs.toPath().startsWith(canonicalAssetsRoot.toPath())) {
+            throw new IOException("Invalid upload target path outside assets directory: " + relativePath);
+        }
         if (!dirs.exists()) {
             dirs.mkdirs();
         }
 
         fileName = fileName.replaceAll("\\\\", "").replaceAll("/", "");
 
-        final String fullPath = PathUtils.appendPath(
-                pathToFile,
-                fileName
-        );
-
-        final File file = new File(fullPath);
+        final File file = new File(dirs, fileName).getCanonicalFile();
+        if (!file.toPath().startsWith(canonicalAssetsRoot.toPath())) {
+            throw new IOException("Invalid upload file path outside assets directory: " + fileName);
+        }
+        final String fullPath = file.getCanonicalPath();
 
         if (file.exists()) {
             if (overwrite) {
@@ -80,7 +83,7 @@ public class UploadedFileImpl implements UploadedFile {
             this.multipartFile.getInputStream().transferTo(outputStream);
         }
 
-        return pathToFile;
+        return fullPath;
     }
 
     @Override
@@ -89,6 +92,10 @@ public class UploadedFileImpl implements UploadedFile {
     }
 
     private String getFileExtension(String fileName) {
-        return fileName.substring(fileName.lastIndexOf("."));
+        if (fileName == null) {
+            return "";
+        }
+        final int idx = fileName.lastIndexOf('.');
+        return idx >= 0 ? fileName.substring(idx) : "";
     }
 }

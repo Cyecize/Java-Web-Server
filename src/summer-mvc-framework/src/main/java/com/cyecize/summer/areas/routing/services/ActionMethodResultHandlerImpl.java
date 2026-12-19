@@ -83,27 +83,33 @@ public class ActionMethodResultHandlerImpl implements ActionMethodResultHandler 
             return;
         }
 
-        final Class<?> actionResultType = methodInvokeResult.getClass();
-        final Method suitableMethod = Arrays.stream(ActionMethodResultHandlerImpl.class.getDeclaredMethods())
-                .filter(m -> m.getParameterCount() == 1 && actionResultType.isAssignableFrom(m.getParameterTypes()[0]))
-                .findFirst().orElse(null);
-
-        if (suitableMethod != null) {
-            suitableMethod.setAccessible(true);
-            try {
-                suitableMethod.invoke(this, methodInvokeResult);
-            } catch (IllegalAccessException | InvocationTargetException e) {
-                throw new ActionInvocationException(e.getCause().getMessage(), e.getCause());
+        try {
+            if (methodInvokeResult instanceof JsonResponse jsonResponse) {
+                this.handleJsonResponse(jsonResponse);
+            } else if (methodInvokeResult instanceof ModelAndView modelAndView) {
+                this.handleModelAndViewResponse(modelAndView);
+            } else if (methodInvokeResult instanceof Model model) {
+                this.handleModelResponse(model);
+            } else if (methodInvokeResult instanceof String str) {
+                this.handleStringResponse(str);
+            } else {
+                this.handleOtherResponse(result);
             }
-        } else {
-            this.handleOtherResponse(result);
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ActionInvocationException(ex.getMessage(), ex);
         }
     }
 
     /**
-     * Sets the response as a Json representation of the return type.
+     * Sets the response as a JSON representation of the return type.
      */
     private void handleOtherResponse(ActionInvokeResult result) {
+        final String existingCt = this.response.getHeaders().get(CONTENT_TYPE_HEADER);
+        if (existingCt == null || ContentTypes.TEXT_HTML.equalsIgnoreCase(existingCt)) {
+            this.response.addHeader(CONTENT_TYPE_HEADER, ContentTypes.APPLICATION_JSON);
+        }
         try {
             this.response.setContent(this.objectMapper.writeValueAsString(result.getInvocationResult()));
         } catch (JsonProcessingException e) {
@@ -155,9 +161,10 @@ public class ActionMethodResultHandlerImpl implements ActionMethodResultHandler 
             throw new EmptyViewException(VIEW_EMPTY_MSG);
         }
 
-        if (viewName.toString().startsWith(ACTION_RETURN_REDIRECT + ACTION_RETURN_DELIMITER)) {
+        final String redirectPrefix = ACTION_RETURN_REDIRECT + ACTION_RETURN_DELIMITER;
+        if (viewName.toString().startsWith(redirectPrefix)) {
             this.handleRedirectResponse(
-                    viewName.toString().split(ACTION_RETURN_DELIMITER)[1].trim(),
+                    viewName.toString().substring(redirectPrefix.length()).trim(),
                     this.dependencyContainer.getService(HttpSoletRequest.class));
             return;
         }
@@ -206,6 +213,12 @@ public class ActionMethodResultHandlerImpl implements ActionMethodResultHandler 
      * Sends redirect by adding the app Name as a prefix.
      */
     private void handleRedirectResponse(String location, HttpSoletRequest request) {
+        final String lower = location.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            this.response.sendRedirect(location);
+            return;
+        }
+
         if (!location.startsWith(ACTION_REDIRECT_ABSOLUTE_ROUTE_STARTING_CHAR)) {
             location = this.actionInvokeResult.getActionMethod().getBaseRoute() + ACTION_REDIRECT_ABSOLUTE_ROUTE_STARTING_CHAR + location;
         }

@@ -47,6 +47,9 @@ public class ActionMethod implements Comparable<ActionMethod> {
 
     @Override
     public int compareTo(ActionMethod actionMethod) {
+        if (this == actionMethod) {
+            return 0;
+        }
         if (!this.getMethod().isAnnotationPresent(ExceptionListener.class) ||
                 !actionMethod.getMethod().isAnnotationPresent(ExceptionListener.class)) {
             return 0;
@@ -55,6 +58,11 @@ public class ActionMethod implements Comparable<ActionMethod> {
         final Class<?> c1 = this.getMethod().getAnnotation(ExceptionListener.class).value();
         final Class<?> c2 = actionMethod.getMethod().getAnnotation(ExceptionListener.class).value();
 
+        if (c1.equals(c2)) {
+            return 0;
+        }
+
+        // Most specific exception first (subclass < superclass)
         if (c1.isAssignableFrom(c2)) {
             return 1;
         }
@@ -63,6 +71,21 @@ public class ActionMethod implements Comparable<ActionMethod> {
             return -1;
         }
 
-        return 0;
+        // Strict total ordering by hierarchy depth descending, then class name
+        final int depthCmp = Integer.compare(inheritanceDepth(c2), inheritanceDepth(c1));
+        if (depthCmp != 0) {
+            return depthCmp;
+        }
+        return c1.getName().compareTo(c2.getName());
+    }
+
+    private static int inheritanceDepth(Class<?> cls) {
+        int depth = 0;
+        Class<?> current = cls;
+        while (current != null) {
+            depth++;
+            current = current.getSuperclass();
+        }
+        return depth;
     }
 }

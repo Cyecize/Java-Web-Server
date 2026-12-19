@@ -18,9 +18,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import static com.cyecize.summer.constants.GeneralConstants.HTTP_REQUEST_RAW_BODY_PAYLOAD_PARAM;
 
@@ -58,7 +60,7 @@ public class ObjectBindingServiceImpl implements ObjectBindingService {
             return;
         }
 
-        if (ContentTypes.APPLICATION_JSON.equals(request.getContentType())) {
+        if (isJsonContentType(request.getContentType())) {
             this.populateBindingModelFromJsonPayload(
                     request.getBodyParam(HTTP_REQUEST_RAW_BODY_PAYLOAD_PARAM),
                     bindingModel
@@ -67,6 +69,9 @@ public class ObjectBindingServiceImpl implements ObjectBindingService {
         }
 
         for (Field field : ReflectionUtils.getAllFieldsRecursively(bindingModel.getClass())) {
+            if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
+                continue;
+            }
             field.setAccessible(true);
 
             Object parsedVal;
@@ -121,7 +126,7 @@ public class ObjectBindingServiceImpl implements ObjectBindingService {
      */
     private UploadedFile handleMultipartField(Field field, HttpSoletRequest request) {
         final MultipartFile multipartFile = request.getMultipartFiles().stream()
-                .filter(mf -> mf.getFieldName().equalsIgnoreCase(field.getName()))
+                .filter(mf -> mf.getFieldName() != null && mf.getFieldName().equalsIgnoreCase(field.getName()))
                 .findFirst().orElse(null);
 
         if (multipartFile != null) {
@@ -172,6 +177,9 @@ public class ObjectBindingServiceImpl implements ObjectBindingService {
      * @param bindingModel -
      */
     private void populateBindingModelFromJsonPayload(String payload, Object bindingModel) {
+        if (payload == null || payload.isBlank()) {
+            return;
+        }
         try {
             this.objectMapper.readerForUpdating(bindingModel).readValue(payload);
         } catch (JsonProcessingException e) {
@@ -181,6 +189,15 @@ public class ObjectBindingServiceImpl implements ObjectBindingService {
                     bindingModel.getClass()
             ), e);
         }
+    }
+
+    private static boolean isJsonContentType(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        final int semi = contentType.indexOf(';');
+        final String mediaType = (semi >= 0 ? contentType.substring(0, semi) : contentType).trim().toLowerCase(Locale.ROOT);
+        return ContentTypes.APPLICATION_JSON.equals(mediaType) || mediaType.endsWith("+json");
     }
 
     /**

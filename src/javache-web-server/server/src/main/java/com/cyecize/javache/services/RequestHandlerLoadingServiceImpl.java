@@ -9,10 +9,10 @@ import com.cyecize.javache.api.IoC;
 import com.cyecize.javache.api.JavacheComponent;
 import com.cyecize.javache.api.RequestDestroyHandler;
 import com.cyecize.javache.api.RequestHandler;
+import com.cyecize.javache.common.JavacheURLClassLoader;
 
 import java.io.File;
 import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -45,8 +45,8 @@ public class RequestHandlerLoadingServiceImpl implements RequestHandlerLoadingSe
     @Override
     public void loadRequestHandlers(List<String> requestHandlerFileNames, Map<File, URL> libURLs, Map<File, URL> apiURLs) {
 
-        IoC.setApiClassLoader(new URLClassLoader(apiURLs.values().toArray(URL[]::new)));
-        IoC.setRequestHandlersClassLoader(new URLClassLoader(libURLs.values().toArray(URL[]::new), IoC.getApiClassLoader()));
+        IoC.setApiClassLoader(new JavacheURLClassLoader(apiURLs.values().toArray(URL[]::new)));
+        IoC.setRequestHandlersClassLoader(new JavacheURLClassLoader(libURLs.values().toArray(URL[]::new), IoC.getApiClassLoader()));
 
         final MagicConfiguration magicConfiguration = new MagicConfiguration()
                 .scanning()

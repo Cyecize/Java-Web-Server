@@ -1,5 +1,7 @@
 package com.cyecize.javache.embedded;
 
+import com.cyecize.StartUp;
+import com.cyecize.broccolina.SoletDispatcher;
 import com.cyecize.ioc.MagicInjector;
 import com.cyecize.ioc.config.MagicConfiguration;
 import com.cyecize.ioc.services.DependencyContainer;
@@ -12,6 +14,7 @@ import com.cyecize.javache.embedded.internal.JavacheEmbeddedComponent;
 import com.cyecize.javache.services.JavacheConfigService;
 import com.cyecize.javache.services.LoggingService;
 import com.cyecize.javache.services.RequestHandlerLoadingService;
+import com.cyecize.toyote.handlers.ToyoteRequestHandler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,7 +36,11 @@ public class JavacheEmbedded {
         try {
 
             final MagicConfiguration magicConfiguration = new MagicConfiguration()
-                    .scanning().addCustomServiceAnnotation(JavacheEmbeddedComponent.class)
+                    .scanning()
+                    .addCustomServiceAnnotation(JavacheEmbeddedComponent.class)
+                    .addAdditionalScanRoot(StartUp.class)
+                    .addAdditionalScanRoot(ToyoteRequestHandler.class)
+                    .addAdditionalScanRoot(SoletDispatcher.class)
                     .and()
                     .build();
 

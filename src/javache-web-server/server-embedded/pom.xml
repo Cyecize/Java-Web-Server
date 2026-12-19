@@ -7,74 +7,29 @@
     <parent>
         <groupId>com.cyecize</groupId>
         <artifactId>javache-parent</artifactId>
-        <version>1.0</version>
-        <relativePath>../../</relativePath>
+        <version>1.4</version>
+        <relativePath>../../../pom.xml</relativePath>
     </parent>
 
     <artifactId>javache-embedded</artifactId>
-    <version>${version.javache-embedded}</version>
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <source>11</source>
-                    <target>11</target>
-                </configuration>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.2.0</version>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>shade</goal>
-                        </goals>
-                        <configuration>
-                            <artifactSet>
-                                <excludes>
-<!--                                    <exclude>com.cyecize:http</exclude>-->
-                                </excludes>
-                            </artifactSet>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-
-        </plugins>
-    </build>
+    <name>Javache Embedded Server</name>
 
     <dependencies>
-
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>javache</artifactId>
-            <version>${version.javache}</version>
         </dependency>
-
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>broccolina</artifactId>
-            <version>${version.broccolina}</version>
         </dependency>
-
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>toyote</artifactId>
-            <version>${version.toyote}</version>
         </dependency>
-
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>solet</artifactId>
-            <version>${version.solet}</version>
         </dependency>
-
     </dependencies>
-
 </project>

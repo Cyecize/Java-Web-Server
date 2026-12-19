@@ -7,33 +7,17 @@
     <parent>
         <groupId>com.cyecize</groupId>
         <artifactId>javache-parent</artifactId>
-        <version>1.0</version>
-        <relativePath>../</relativePath>
+        <version>1.4</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>solet</artifactId>
-    <version>${version.solet}</version>
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <source>11</source>
-                    <target>11</target>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
+    <name>Javache Solet API</name>
 
     <dependencies>
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>http</artifactId>
-            <version>${version.http}</version>
-            <scope>provided</scope>
         </dependency>
     </dependencies>
-
 </project>

@@ -7,82 +7,41 @@
     <parent>
         <groupId>com.cyecize</groupId>
         <artifactId>javache-parent</artifactId>
-        <version>1.0</version>
-        <relativePath>../</relativePath>
+        <version>1.4</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>summer</artifactId>
-    <version>${version.summer}</version>
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <source>11</source>
-                    <target>11</target>
-                </configuration>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>1.4</version>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>shade</goal>
-                        </goals>
-                        <configuration>
-                            <artifactSet>
-                                <excludes>
-                                    <!--<exclude>cyecize:http</exclude>-->
-                                    <!--<exclude>cyecize:solet</exclude>-->
-                                </excludes>
-                            </artifactSet>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <configuration>
-                   <excludeScope>provided</excludeScope>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
+    <name>Summer MVC Framework</name>
 
     <dependencies>
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>solet</artifactId>
-            <version>${version.solet}</version>
-            <scope>provided</scope>
         </dependency>
-
         <dependency>
             <groupId>com.cyecize</groupId>
             <artifactId>ioc</artifactId>
-            <version>${version.magic-injector}</version>
-            <scope>provided</scope>
         </dependency>
-
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.13.2</version>
+            <version>${version.jackson}</version>
         </dependency>
-
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>${version.jackson}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+            <version>${version.commons-lang3}</version>
+        </dependency>
         <dependency>
             <groupId>org.jtwig</groupId>
             <artifactId>jtwig-core</artifactId>
-            <version>5.87.0.RELEASE</version>
+            <version>${version.jtwig}</version>
         </dependency>
-
     </dependencies>
-
 </project>

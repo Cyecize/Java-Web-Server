@@ -1,7 +1,8 @@
 package com.cyecize.javache.common;
 
-import java.lang.reflect.Method;
+import java.io.File;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
 
@@ -16,29 +17,26 @@ public final class ReflectionUtils {
     }
 
     public static URL createJarURL(String canonicalPath) throws MalformedURLException {
-        return new URL("jar:file:" + canonicalPath + "!/");
+        final URI fileUri = new File(canonicalPath).toURI();
+        return URI.create("jar:" + fileUri + "!/").toURL();
     }
 
     public static URL createDirURL(String canonicalPath) throws MalformedURLException {
-        final String path = PathUtils.appendPath("file:", canonicalPath, "/");
-        return new URL(PathUtils.appendPath(path, ""));
+        final File dir = new File(canonicalPath);
+        final String uriStr = dir.toURI().toString();
+        return URI.create(uriStr.endsWith("/") ? uriStr : uriStr + "/").toURL();
     }
 
     /**
-     * Adds a URL to a given URLClassLoader.
-     *
-     * @param url         - given URL.
-     * @param classLoader - given URLClassLoader.
+     * Adds a URL to a {@link JavacheURLClassLoader}.
      */
     public static void addUrlToClassLoader(URL url, URLClassLoader classLoader) {
-        try {
-            final Class<URLClassLoader> sysClassLoaderType = URLClassLoader.class;
-
-            final Method method = sysClassLoaderType.getDeclaredMethod("addURL", URL.class);
-            method.setAccessible(true);
-            method.invoke(classLoader, url);
-        } catch (Throwable t) {
-            throw new RuntimeException(t);
+        if (classLoader instanceof JavacheURLClassLoader javacheClassLoader) {
+            javacheClassLoader.addURL(url);
+            return;
         }
+        throw new UnsupportedOperationException(
+                "Dynamic URL addition requires JavacheURLClassLoader on Java 17+: " + classLoader.getClass().getName()
+        );
     }
 }

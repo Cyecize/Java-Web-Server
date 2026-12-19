@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.cyecize</groupId>
+    <artifactId>javache-parent</artifactId>
+    <version>1.4</version>
+    <packaging>pom</packaging>
+
+    <name>Javache Web Server Parent</name>
+    <description>Modular Java 25 LTS Web Server (Javache, Toyote, Broccolina, WebSockets) and Summer MVC Framework</description>
+
+    <modules>
+        <module>src/http-api</module>
+        <module>src/solet-api</module>
+        <module>src/javache-web-server/api</module>
+        <module>src/javache-web-server/server</module>
+        <module>src/coyote-resource-handler</module>
+        <module>src/broccolina-request-handler</module>
+        <module>src/javache-web-server/server-embedded</module>
+        <module>src/summer-mvc-framework</module>
+    </modules>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>25</maven.compiler.release>
+
+        <version.javache-stack>1.4</version.javache-stack>
+        <version.ioc>3.0</version.ioc>
+        <version.jackson>2.18.3</version.jackson>
+        <version.tika>2.9.2</version.tika>
+        <version.nio-multipart>1.1.0</version.nio-multipart>
+        <version.jtwig>5.87.0.RELEASE</version.jtwig>
+        <version.commons-lang3>3.17.0</version.commons-lang3>
+        <version.junit>5.12.2</version.junit>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>cyecize-releases</id>
+            <name>Cyecize Releases</name>
+            <url>https://mvn.cyecize.fun/releases</url>
+        </repository>
+    </repositories>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>ioc</artifactId>
+                <version>${version.ioc}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>http</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>solet</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>javache-api</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>javache</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>toyote</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>broccolina</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>javache-embedded</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>summer</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${version.junit}</version>
+                <scope>test</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.14.0</version>
+                    <configuration>
+                        <release>${maven.compiler.release}</release>
+                        <parameters>true</parameters>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.3</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.3.1</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals>
+                            <goal>jar-no-fork</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <distributionManagement>
+        <repository>
+            <id>cyecize-releases</id>
+            <name>Cyecize Releases</name>
+            <url>https://mvn.cyecize.fun/releases</url>
+        </repository>
+        <snapshotRepository>
+            <id>cyecize-snapshots</id>
+            <name>Cyecize Snapshots</name>
+            <url>https://mvn.cyecize.fun/snapshots</url>
+        </snapshotRepository>
+    </distributionManagement>
+</project>

@@ -8,10 +8,10 @@ import com.cyecize.javache.api.RequestHandlerSharedData;
 import com.cyecize.javache.api.SharedDataPropertyNames;
 
 import java.io.IOException;
+import java.io.InputStream;
 
 /**
- * Request handler called always after every request.
- * The purpose is to clear or dispose any left out resource to avoid memory leaks.
+ * Closes all multipart file streams independently so one failure never skips closing remaining files.
  */
 @Service
 public class ToyoteRequestDestroyHandler implements RequestDestroyHandler {
@@ -25,9 +25,12 @@ public class ToyoteRequestDestroyHandler implements RequestDestroyHandler {
 
         for (MultipartFile multipartFile : request.getMultipartFiles()) {
             try {
-                multipartFile.getInputStream().close();
-            } catch (IOException e) {
-                throw new RuntimeException(e);
+                final InputStream is = multipartFile.getInputStream();
+                if (is != null) {
+                    is.close();
+                }
+            } catch (IOException ignored) {
+                // Continue closing remaining streams
             }
         }
     }

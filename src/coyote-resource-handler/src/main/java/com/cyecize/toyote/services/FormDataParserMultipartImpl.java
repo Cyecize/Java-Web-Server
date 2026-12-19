@@ -15,6 +15,7 @@ import org.synchronoss.cloud.nio.multipart.Multipart;
 import org.synchronoss.cloud.nio.multipart.MultipartContext;
 import org.synchronoss.cloud.nio.multipart.NioMultipartParser;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -29,7 +30,7 @@ public class FormDataParserMultipartImpl implements FormDataParser {
 
     @Autowired
     public FormDataParserMultipartImpl(LoggingService loggingService,
-        JavacheConfigService configService) {
+                                       JavacheConfigService configService) {
         this.loggingService = loggingService;
         this.showRequestLog = configService.getConfigParam(JavacheConfigValue.SHOW_REQUEST_LOG, boolean.class);
     }
@@ -45,6 +46,9 @@ public class FormDataParserMultipartImpl implements FormDataParser {
 
     private void parseMultipartBody(InputStream inputStream, HttpRequest request) throws IOException {
         final int contentLength = request.getContentLength();
+        if (contentLength <= 0) {
+            return;
+        }
 
         final MultipartContext context = new MultipartContext(
                 request.getContentType(),
@@ -52,46 +56,54 @@ public class FormDataParserMultipartImpl implements FormDataParser {
                 StandardCharsets.UTF_8.name()
         );
 
-        final NioMultipartParser parser = Multipart.multipart(context).forNIO(
+        try (NioMultipartParser parser = Multipart.multipart(context).forNIO(
                 new MultipartParserListener(this::errorCallback, multipartEntry -> this.successCallback(multipartEntry, request))
-        );
+        )) {
+            final byte[] buffer = new byte[8192];
+            int leftToRead = contentLength;
 
-        byte[] buffer = new byte[0];
-        int leftToRead = contentLength;
-        int bytesRead = Math.min(2048, inputStream.available());
-
-        while (leftToRead > 0) {
-            buffer = inputStream.readNBytes(bytesRead);
-            parser.write(buffer);
-            leftToRead -= bytesRead;
-            bytesRead = Math.min(2048, inputStream.available());
-        }
-
-        if (this.showRequestLog) {
-            this.loggingService.info(new String(buffer, StandardCharsets.UTF_8));
+            while (leftToRead > 0) {
+                final int toRead = Math.min(buffer.length, leftToRead);
+                final int bytesRead = inputStream.read(buffer, 0, toRead);
+                if (bytesRead == -1) {
+                    throw new CannotParseRequestException("Unexpected EOF while reading multipart body.");
+                }
+                parser.write(buffer, 0, bytesRead);
+                leftToRead -= bytesRead;
+            }
         }
     }
 
     private void errorCallback(Throwable cause) {
-        throw new RuntimeException(cause);
+        throw new CannotParseRequestException(cause != null ? cause.getMessage() : "Multipart parse error", cause);
     }
 
     private void successCallback(MultipartEntry multipartEntry, HttpRequest request) {
         try {
             final Map<String, String> contentDispositionData = multipartEntry.getContentDispositionData();
+            final String fileName = contentDispositionData.get(MultipartConstants.NIO_FILE_PARAM_NAME);
+            final String fieldName = contentDispositionData.get(MultipartConstants.NIO_FIELD_PARAM_NAME);
 
-            if (multipartEntry.getContentType() == null) {
-                final String fieldVal = new String(multipartEntry.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-                final String fieldName = contentDispositionData.get(MultipartConstants.NIO_FIELD_PARAM_NAME);
-
-                request.addBodyParameter(fieldName, fieldVal);
+            // Detect files by presence of filename parameter (fallback to non-null contentType)
+            if (fileName == null && multipartEntry.getContentType() == null) {
+                try (InputStream is = multipartEntry.getInputStream()) {
+                    final String fieldVal = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                    if (fieldName != null) {
+                        request.addBodyParameter(fieldName, fieldVal);
+                    }
+                }
             } else {
+                // Read part content cleanly before parser closes its underlying stream storage
+                final byte[] fileBytes;
+                try (InputStream is = multipartEntry.getInputStream()) {
+                    fileBytes = is.readAllBytes();
+                }
                 request.addMultipartFile(new MultipartFileImpl(
-                        multipartEntry.getInputStream().available(),
+                        fileBytes.length,
                         multipartEntry.getContentType(),
-                        contentDispositionData.get(MultipartConstants.NIO_FILE_PARAM_NAME),
-                        contentDispositionData.get(MultipartConstants.NIO_FIELD_PARAM_NAME),
-                        multipartEntry.getInputStream()
+                        fileName,
+                        fieldName,
+                        new ByteArrayInputStream(fileBytes)
                 ));
             }
         } catch (IOException ex) {

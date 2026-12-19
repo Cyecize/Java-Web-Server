@@ -7,17 +7,23 @@ public class MultipartUtils {
 
     public static Map<String, String> parseContentDispositionString(String contentDispositionStr) {
         final Map<String, String> params = new HashMap<>();
+        if (contentDispositionStr == null || contentDispositionStr.isEmpty()) {
+            return params;
+        }
 
-        final String[] keyValuePairs = contentDispositionStr.split(";\\s+");
-
-        for (String keyValuePair : keyValuePairs) {
-            final String[] kvp = keyValuePair.split("=");
-            if (kvp.length < 2) {
+        final String[] keyValuePairs = contentDispositionStr.split(";");
+        for (String rawPair : keyValuePairs) {
+            final String trimmed = rawPair.trim();
+            final int eqIdx = trimmed.indexOf('=');
+            if (eqIdx <= 0) {
                 continue;
             }
 
-            final String key = kvp[0];
-            final String value = kvp[1].substring(1, kvp[1].length() - 1);
+            final String key = trimmed.substring(0, eqIdx).trim();
+            String value = trimmed.substring(eqIdx + 1).trim();
+            if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                value = value.substring(1, value.length() - 1);
+            }
 
             params.put(key, value);
         }

@@ -64,20 +64,21 @@ public class ToyoteRequestHandler implements RequestHandler {
     }
 
     /**
-     * The purpose of this method is to read the input stream before closing it
-     * otherwise the TCP connection will not be closed properly.
+     * Drains up to {@code length} remaining bytes (capped for DoS safety) using blocking reads
+     * and exits cleanly on EOF without busy-spinning on {@code inputStream.available()}.
      */
     private void disposeInputStream(int length, InputStream inputStream) throws IOException {
-        byte[] buffer = new byte[0];
-        int leftToRead = length;
-        int bytesRead = Math.min(2048, inputStream.available());
+        final int maxDrainBytes = Math.min(Math.max(length, 0), 1024 * 1024);
+        final byte[] buffer = new byte[4096];
+        int leftToRead = maxDrainBytes;
 
         while (leftToRead > 0) {
-            buffer = inputStream.readNBytes(bytesRead);
-            leftToRead -= bytesRead;
-            bytesRead = Math.min(2048, inputStream.available());
+            final int toRead = Math.min(buffer.length, leftToRead);
+            final int read = inputStream.read(buffer, 0, toRead);
+            if (read == -1) {
+                break;
+            }
+            leftToRead -= read;
         }
-
-        buffer = null;
     }
 }

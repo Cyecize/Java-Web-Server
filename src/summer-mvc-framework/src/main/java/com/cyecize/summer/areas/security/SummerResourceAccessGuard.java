@@ -14,10 +14,13 @@ import com.cyecize.solet.HttpSoletResponse;
 import com.cyecize.solet.HttpSoletResponseImpl;
 import com.cyecize.solet.SoletConfig;
 import com.cyecize.solet.SoletConstants;
+import com.cyecize.summer.areas.security.config.SecurityFilterChain;
 import com.cyecize.summer.areas.security.exceptions.UnauthorizedException;
 import com.cyecize.summer.areas.security.interfaces.UserDetails;
 import com.cyecize.summer.areas.security.models.SecuredArea;
 import com.cyecize.summer.areas.security.models.SecurityConfig;
+import com.cyecize.summer.areas.startup.context.RequestContext;
+import com.cyecize.summer.areas.startup.context.RequestContextHolder;
 import com.cyecize.summer.constants.SecurityConstants;
 
 import java.io.IOException;
@@ -25,11 +28,11 @@ import java.io.OutputStream;
 import java.util.List;
 
 /**
- * Bridges Summer's security configuration into Toyote's {@link ResourceAccessGuard} SPI.
+ * Bridges Summer's security ({@link SecurityFilterChain} and/or legacy {@link SecurityConfig})
+ * into Toyote's {@link ResourceAccessGuard} SPI.
  * <p>
- * Guarantees that static files matched by {@code SecurityConfig} {@link SecuredArea} rules
- * are ALWAYS protected regardless of {@code TOYOTE_RESOURCE_HANDLER_ORDER} vs
- * {@code BROCCOLINA_SOLET_DISPATCHER_ORDER}.
+ * Guarantees that static files and SPA fallbacks are ALWAYS protected regardless of
+ * {@code TOYOTE_RESOURCE_HANDLER_ORDER} vs {@code BROCCOLINA_SOLET_DISPATCHER_ORDER}.
  */
 public class SummerResourceAccessGuard implements ResourceAccessGuard {
 
@@ -37,12 +40,21 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
 
     private final SoletConfig soletConfig;
 
+    private final SecurityFilterChain securityFilterChain;
+
     private final SecurityConfig securityConfig;
 
     private final String contextPath;
 
     public SummerResourceAccessGuard(SoletConfig soletConfig, SecurityConfig securityConfig) {
+        this(soletConfig, null, securityConfig);
+    }
+
+    public SummerResourceAccessGuard(SoletConfig soletConfig,
+                                     SecurityFilterChain securityFilterChain,
+                                     SecurityConfig securityConfig) {
         this.soletConfig = soletConfig;
+        this.securityFilterChain = securityFilterChain;
         this.securityConfig = securityConfig;
         final Object prefixAttr = soletConfig != null
                 ? soletConfig.getAttribute(SoletConstants.SOLET_CONFIG_APP_NAME_PREFIX)
@@ -55,7 +67,9 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
                              Object rawResponse,
                              OutputStream outputStream,
                              RequestHandlerSharedData sharedData) throws IOException {
-        if (this.securityConfig == null || !(rawRequest instanceof HttpRequest request) || !(rawResponse instanceof HttpResponse response)) {
+        if ((this.securityFilterChain == null && this.securityConfig == null)
+                || !(rawRequest instanceof HttpRequest request)
+                || !(rawResponse instanceof HttpResponse response)) {
             return true;
         }
 
@@ -70,11 +84,65 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
             return true;
         }
 
-        final String relativeUrl = this.contextPath.isEmpty()
-                ? requestUrl
-                : requestUrl.substring(this.contextPath.length());
-        final String normalizedUrl = normalizePath(relativeUrl);
+        final HttpSoletRequest soletRequest = new HttpSoletRequestImpl(request);
+        soletRequest.setContextPath(this.contextPath);
+        final HttpSoletResponse soletResponse = new HttpSoletResponseImpl(response, outputStream, request);
 
+        if (this.securityFilterChain != null) {
+            final boolean allowed = this.checkFilterChain(request, soletRequest, soletResponse);
+            if (!allowed) {
+                return false;
+            }
+        }
+
+        if (this.securityConfig != null) {
+            return this.checkLegacySecurityConfig(request, soletRequest, soletResponse);
+        }
+
+        return true;
+    }
+
+    private boolean checkFilterChain(HttpRequest request, HttpSoletRequest soletRequest, HttpSoletResponse soletResponse)
+            throws IOException {
+        RequestContextHolder.setContext(new RequestContext(soletRequest, soletResponse));
+        try {
+            if (!this.securityFilterChain.isStateless()) {
+                final HttpSession session = this.resolveExistingSession(request);
+                if (session != null) {
+                    soletRequest.setSession(session);
+                    final UserDetails user = (UserDetails) session.getAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY);
+                    UserDetailsContextHolder.setUserDetails(user);
+                }
+            }
+
+            final boolean allowed = this.securityFilterChain.execute(soletRequest, soletResponse, null);
+            if (!allowed) {
+                if (!soletResponse.getOutputStream().isDirty()) {
+                    if (soletResponse.getStatusCode() == null) {
+                        soletResponse.setStatusCode(HttpStatus.FORBIDDEN);
+                    }
+                    soletResponse.getOutputStream().write();
+                }
+                return false;
+            }
+            return true;
+        } catch (UnauthorizedException ex) {
+            soletResponse.setStatusCode(HttpStatus.UNAUTHORIZED);
+            soletResponse.addHeader("Content-Type", "text/plain; charset=UTF-8");
+            soletResponse.setContent(ex.getMessage() != null ? ex.getMessage() : "401 Unauthorized");
+            soletResponse.getOutputStream().write();
+            return false;
+        } catch (Exception ex) {
+            throw new IOException("SecurityFilterChain failed during static resource check.", ex);
+        } finally {
+            RequestContextHolder.clear();
+        }
+    }
+
+    private boolean checkLegacySecurityConfig(HttpRequest request,
+                                              HttpSoletRequest soletRequest,
+                                              HttpSoletResponse soletResponse) throws IOException {
+        final String normalizedUrl = normalizePath(soletRequest.getRelativeRequestURL());
         final List<SecuredArea> matchingAreas = this.securityConfig.getSecuredAreas().stream()
                 .filter(sa -> sa.getRoute().matcher(normalizedUrl).matches())
                 .toList();
@@ -87,13 +155,9 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
         final UserDetails user = session != null
                 ? (UserDetails) session.getAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY)
                 : null;
-
-        final HttpSoletRequest soletRequest = new HttpSoletRequestImpl(request);
-        soletRequest.setContextPath(this.contextPath);
         if (session != null) {
             soletRequest.setSession(session);
         }
-        final HttpSoletResponse soletResponse = new HttpSoletResponseImpl(response, outputStream, request);
 
         if (user == null) {
             this.handleRejection(
@@ -144,7 +208,14 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
         if (!(storageObj instanceof HttpSessionStorage sessionStorage)) {
             return null;
         }
-        final HttpCookie sessionCookie = request.getCookie(SESSION_COOKIE_NAME);
+        HttpCookie sessionCookie = null;
+        if (!this.contextPath.isEmpty() && !"/".equals(this.contextPath)) {
+            final String sanitized = this.contextPath.replaceAll("[^a-zA-Z0-9_-]", "_");
+            sessionCookie = request.getCookie(SESSION_COOKIE_NAME + "_" + sanitized);
+        }
+        if (sessionCookie == null) {
+            sessionCookie = request.getCookie(SESSION_COOKIE_NAME);
+        }
         if (sessionCookie == null || sessionCookie.getValue() == null || sessionCookie.getValue().isBlank()) {
             return null;
         }

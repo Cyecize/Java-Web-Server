@@ -12,6 +12,9 @@ import com.cyecize.summer.areas.routing.exceptions.UnsatisfiedRequestParamExcept
 import com.cyecize.summer.areas.routing.models.ActionInvokeResult;
 import com.cyecize.summer.areas.routing.models.ActionMethod;
 import com.cyecize.summer.areas.routing.utils.PrimitiveTypeDataResolver;
+import com.cyecize.summer.areas.security.UserDetailsContextHolder;
+import com.cyecize.summer.areas.security.annotations.AuthenticationPrincipal;
+import com.cyecize.summer.areas.security.interfaces.UserDetails;
 import com.cyecize.summer.areas.startup.context.RequestContext;
 import com.cyecize.summer.areas.startup.context.RequestContextHolder;
 import com.cyecize.summer.areas.startup.services.DependencyContainer;
@@ -216,6 +219,14 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
 
         for (int i = 0; i < parameters.length; i++) {
             final Parameter parameter = parameters[i];
+
+            if (parameter.isAnnotationPresent(AuthenticationPrincipal.class)) {
+                final UserDetails currentUser = UserDetailsContextHolder.getUserDetails();
+                parameterInstances[i] = (currentUser != null && parameter.getType().isAssignableFrom(currentUser.getClass()))
+                        ? currentUser
+                        : null;
+                continue;
+            }
 
             if (parameter.isAnnotationPresent(RequestBody.class)) {
                 final Object bodyObj = this.handleRequestBody(parameter, parameter.getAnnotation(RequestBody.class), request);

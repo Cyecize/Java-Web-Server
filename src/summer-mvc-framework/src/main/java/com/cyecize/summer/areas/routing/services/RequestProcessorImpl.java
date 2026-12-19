@@ -12,6 +12,7 @@ import com.cyecize.summer.areas.routing.exceptions.ActionInvocationException;
 import com.cyecize.summer.areas.routing.models.ActionInvokeResult;
 import com.cyecize.summer.areas.routing.models.ActionMethod;
 import com.cyecize.summer.areas.security.UserDetailsContextHolder;
+import com.cyecize.summer.areas.security.config.SecurityFilterChain;
 import com.cyecize.summer.areas.security.interfaces.UserDetails;
 import com.cyecize.summer.areas.security.models.Principal;
 import com.cyecize.summer.areas.startup.context.RequestContext;
@@ -27,7 +28,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class RequestProcessorImpl implements RequestProcessor {
 
@@ -41,6 +44,8 @@ public class RequestProcessorImpl implements RequestProcessor {
 
     private final DependencyContainer dependencyContainer;
 
+    private final SecurityFilterChain securityFilterChain;
+
     public RequestProcessorImpl(SoletLogger soletLogger, ActionMethodInvokingService methodInvokingService,
                                 ActionMethodResultHandler methodResultHandler,
                                 InterceptorInvokerService interceptorService,
@@ -50,20 +55,42 @@ public class RequestProcessorImpl implements RequestProcessor {
         this.methodResultHandler = methodResultHandler;
         this.interceptorService = interceptorService;
         this.dependencyContainer = dependencyContainer;
+        this.securityFilterChain = dependencyContainer != null
+                ? dependencyContainer.getService(SecurityFilterChain.class)
+                : null;
     }
 
     @Override
     public boolean processRequest(HttpSoletRequest request, HttpSoletResponse response) {
+        final boolean stateless = this.securityFilterChain != null && this.securityFilterChain.isStateless();
+        if (stateless) {
+            request.setSession(null);
+        }
+
         final RequestContext requestContext = new RequestContext(request, response);
         RequestContextHolder.setContext(requestContext);
 
         try {
-            this.loadSecurityContext(request);
+            if (!stateless) {
+                this.loadSecurityContext(request);
+            }
+
+            final AtomicBoolean intercepted = new AtomicBoolean(true);
 
             try {
-                if (this.interceptorService.preHandle(request, response, this.dependencyContainer)) {
-                    if (!this.executeActionMethod(request, response)) {
-                        return false;
+                if (this.securityFilterChain != null) {
+                    this.securityFilterChain.execute(request, response, (req, res) -> {
+                        if (this.interceptorService.preHandle(req, res, this.dependencyContainer)) {
+                            if (!this.executeActionMethod(req, res)) {
+                                intercepted.set(false);
+                            }
+                        }
+                    });
+                } else {
+                    if (this.interceptorService.preHandle(request, response, this.dependencyContainer)) {
+                        if (!this.executeActionMethod(request, response)) {
+                            return false;
+                        }
                     }
                 }
             } catch (Exception ex) {
@@ -74,17 +101,19 @@ public class RequestProcessorImpl implements RequestProcessor {
                 }
             }
 
-            this.setSessionAttributes(request);
+            if (!intercepted.get()) {
+                return false;
+            }
+
+            if (!stateless) {
+                this.setSessionAttributes(request);
+            }
             return true;
         } finally {
             RequestContextHolder.clear();
         }
     }
 
-    /**
-     * Loads the {@link UserDetails} stored in the session into the thread-local security context.
-     * Cleared unconditionally in {@code RequestContextHolder.clear()} in {@code finally}.
-     */
     private void loadSecurityContext(HttpSoletRequest request) {
         final HttpSession session = request.getSession();
         final UserDetails user = session != null
@@ -183,17 +212,19 @@ public class RequestProcessorImpl implements RequestProcessor {
         if (session == null || !session.isValid()) {
             return;
         }
-        session.addAttribute(
-                SecurityConstants.SESSION_USER_DETAILS_KEY,
-                this.dependencyContainer.getService(Principal.class).getUser()
-        );
-        session.addAttribute(
-                RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID,
-                this.dependencyContainer.getService(RedirectAttributes.class).getAttributes()
-        );
-        session.addAttribute(
-                RoutingConstants.BINDING_ERRORS_SESSION_ID,
-                this.dependencyContainer.getService(BindingResult.class).getErrors()
-        );
+        final UserDetails user = this.dependencyContainer.getService(Principal.class).getUser();
+        final Map<String, Object> redirectAttrs = this.dependencyContainer.getService(RedirectAttributes.class).getAttributes();
+        final List<?> errors = this.dependencyContainer.getService(BindingResult.class).getErrors();
+
+        final boolean hasExistingSessionData = !session.getAttributes().isEmpty();
+        final boolean hasNewData = user != null || !redirectAttrs.isEmpty() || !errors.isEmpty();
+
+        if (!hasExistingSessionData && !hasNewData) {
+            return;
+        }
+
+        session.addAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY, user);
+        session.addAttribute(RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID, redirectAttrs);
+        session.addAttribute(RoutingConstants.BINDING_ERRORS_SESSION_ID, errors);
     }
 }

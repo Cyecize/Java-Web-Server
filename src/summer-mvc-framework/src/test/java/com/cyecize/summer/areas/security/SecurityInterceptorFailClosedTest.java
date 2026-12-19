@@ -48,7 +48,7 @@ class SecurityInterceptorFailClosedTest {
     }
 
     @Test
-    void nonThrowingNotPrivilegedHandlerFailsClosedAndDoubleSlashCannotBypass() {
+    void nonThrowingNotPrivilegedHandlerFailsClosedAndDoubleSlashCannotBypass() throws Exception {
         AtomicBoolean handlerCalled = new AtomicBoolean(false);
         SecurityConfig cfg = new SecurityConfig()
                 .addSecuredArea(new SecuredArea("/admin", "ROLE_USER"))

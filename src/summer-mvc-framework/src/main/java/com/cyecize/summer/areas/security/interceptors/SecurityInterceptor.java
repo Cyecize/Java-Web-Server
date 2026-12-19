@@ -4,37 +4,55 @@ import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.solet.HttpSoletResponse;
 import com.cyecize.summer.areas.routing.models.ActionMethod;
 import com.cyecize.summer.areas.security.annotations.PreAuthorize;
+import com.cyecize.summer.areas.security.config.SecurityFilterChain;
 import com.cyecize.summer.areas.security.enums.AuthorizationType;
 import com.cyecize.summer.areas.security.exceptions.NoSecurityConfigurationException;
 import com.cyecize.summer.areas.security.models.Principal;
 import com.cyecize.summer.areas.security.models.SecuredArea;
 import com.cyecize.summer.areas.security.models.SecurityConfig;
+import com.cyecize.summer.common.annotations.Autowired;
 import com.cyecize.summer.common.annotations.Component;
 import com.cyecize.summer.common.annotations.Optional;
 import com.cyecize.summer.common.enums.ServiceLifeSpan;
 import com.cyecize.summer.common.extensions.InterceptorAdapter;
 
+import java.util.List;
+
 @Component(lifespan = ServiceLifeSpan.REQUEST)
 public class SecurityInterceptor implements InterceptorAdapter {
 
     private static final String NO_SECURITY_CONFIG_MSG = SecurityConfig.class.getName()
+            + " or " + SecurityFilterChain.class.getName()
             + " configuration is missing, create one in a bean!";
 
     private final SecurityConfig securityConfig;
 
+    private final SecurityFilterChain securityFilterChain;
+
     private final Principal principal;
 
-    public SecurityInterceptor(@Optional SecurityConfig securityConfig, Principal principal) {
+    @Autowired
+    public SecurityInterceptor(@Optional SecurityConfig securityConfig,
+                               @Optional SecurityFilterChain securityFilterChain,
+                               Principal principal) {
         this.securityConfig = securityConfig;
+        this.securityFilterChain = securityFilterChain;
         this.principal = principal;
     }
 
+    /**
+     * Backwards-compatible constructor for tests and legacy code constructing SecurityInterceptor directly.
+     */
+    public SecurityInterceptor(SecurityConfig securityConfig, Principal principal) {
+        this(securityConfig, null, principal);
+    }
+
     @Override
-    public boolean preHandle(HttpSoletRequest request, HttpSoletResponse response, Object handler) {
+    public boolean preHandle(HttpSoletRequest request, HttpSoletResponse response, Object handler) throws Exception {
         if (this.securityConfig != null) {
             if (request.getRelativeRequestURL().equals(this.securityConfig.getLogoutURL())) {
                 this.securityConfig.getBeforeLogoutHandler().handle(request, response, this.securityConfig);
-                this.principal.logout();
+                this.principal.logout(request);
                 this.securityConfig.getLogoutCompletedHandler().handle(request, response, this.securityConfig);
                 return false;
             }
@@ -44,11 +62,9 @@ public class SecurityInterceptor implements InterceptorAdapter {
             }
         }
 
-        if (!(handler instanceof ActionMethod)) {
+        if (!(handler instanceof ActionMethod actionMethod)) {
             return true;
         }
-
-        final ActionMethod actionMethod = (ActionMethod) handler;
 
         PreAuthorize preAuthorize = actionMethod.getMethod().getAnnotation(PreAuthorize.class);
         if (preAuthorize != null) {
@@ -63,15 +79,9 @@ public class SecurityInterceptor implements InterceptorAdapter {
         return true;
     }
 
-    /**
-     * Scans the secured areas.
-     * Calls the corresponding error handlers if one of the following conditions is met:
-     * If Route matches secured area, check if the user is logged in and call error handler if not.
-     * If the user is logged in, check if the required role is present and call error handler not present.
-     */
     private boolean handleSecuredAreas(HttpSoletRequest request, HttpSoletResponse response) {
         final String normalizedUrl = normalizePath(request.getRelativeRequestURL());
-        final java.util.List<SecuredArea> matchingAreas = this.securityConfig.getSecuredAreas().stream()
+        final List<SecuredArea> matchingAreas = this.securityConfig.getSecuredAreas().stream()
                 .filter(sa -> sa.getRoute().matcher(normalizedUrl).matches())
                 .toList();
 
@@ -105,40 +115,57 @@ public class SecurityInterceptor implements InterceptorAdapter {
         return normalized;
     }
 
-    /**
-     * Perform security checks and call the corresponding error handler if any one of the following conditions is met:
-     * If User is not logged in and authorization is required
-     * If User is logged in, but Anonymous is required
-     * If User is logged, and role is required, check if the user has that role and call error handler role is absent.
-     */
-    private boolean handleAnnotation(PreAuthorize annotation, HttpSoletRequest request, HttpSoletResponse response) {
-        if (this.securityConfig == null) throw new NoSecurityConfigurationException(NO_SECURITY_CONFIG_MSG);
-        if (annotation.value() == AuthorizationType.ANY && annotation.role().isEmpty()) {
-            return true;
+    private boolean handleAnnotation(PreAuthorize annotation, HttpSoletRequest request, HttpSoletResponse response)
+            throws Exception {
+        if (this.securityConfig == null && this.securityFilterChain == null) {
+            throw new NoSecurityConfigurationException(NO_SECURITY_CONFIG_MSG);
         }
 
-        if (annotation.value() == AuthorizationType.LOGGED_IN && !this.principal.isUserPresent()) {
-            this.securityConfig.getNotLoggedInHandler().handle(request, response, this.securityConfig);
-            return false;
+        final boolean hasRoleConstraint = !annotation.role().isEmpty() || annotation.roles().length > 0;
+        if (annotation.value() == AuthorizationType.ANY && !hasRoleConstraint) {
+            return true;
         }
 
         if (annotation.value() == AuthorizationType.ANONYMOUS) {
             if (this.principal.isUserPresent()) {
-                this.securityConfig.getNotPrivilegedHandler().handle(request, response, this.securityConfig);
+                this.handleForbidden(request, response);
                 return false;
             }
-
             return true;
         }
 
-        if (!annotation.role().equals("")) {
-            if (!this.principal.hasAuthority(annotation.role())) {
-                this.securityConfig.getNotPrivilegedHandler().handle(request, response, this.securityConfig);
-                return false;
-            }
+        if ((annotation.value() == AuthorizationType.LOGGED_IN || hasRoleConstraint) && !this.principal.isUserPresent()) {
+            this.handleUnauthenticated(request, response);
+            return false;
+        }
+
+        if (!annotation.role().isEmpty() && !this.principal.hasRole(annotation.role())) {
+            this.handleForbidden(request, response);
+            return false;
+        }
+
+        if (annotation.roles().length > 0 && !this.principal.hasAnyRole(annotation.roles())) {
+            this.handleForbidden(request, response);
+            return false;
         }
 
         return true;
+    }
+
+    private void handleUnauthenticated(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
+        if (this.securityFilterChain != null) {
+            this.securityFilterChain.getAuthenticationEntryPoint().commence(request, response);
+        } else {
+            this.securityConfig.getNotLoggedInHandler().handle(request, response, this.securityConfig);
+        }
+    }
+
+    private void handleForbidden(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
+        if (this.securityFilterChain != null) {
+            this.securityFilterChain.getAccessDeniedHandler().handle(request, response);
+        } else {
+            this.securityConfig.getNotPrivilegedHandler().handle(request, response, this.securityConfig);
+        }
     }
 
     @Override
@@ -146,7 +173,6 @@ public class SecurityInterceptor implements InterceptorAdapter {
         if (this.securityConfig != null) {
             return this.securityConfig.getSecurityInterceptorOrder();
         }
-
         return InterceptorAdapter.super.getOrder();
     }
 }

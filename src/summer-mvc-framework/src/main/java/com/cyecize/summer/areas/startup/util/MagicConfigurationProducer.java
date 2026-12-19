@@ -6,6 +6,8 @@ import com.cyecize.ioc.config.MagicConfiguration;
 import com.cyecize.ioc.events.ServiceDetailsCreated;
 import com.cyecize.ioc.handlers.DependencyResolver;
 import com.cyecize.solet.HttpSolet;
+import com.cyecize.summer.areas.security.aspects.PreAuthorizeAspectHandler;
+import com.cyecize.summer.areas.security.config.HttpSecurity;
 import com.cyecize.summer.areas.security.interceptors.SecurityInterceptor;
 import com.cyecize.summer.areas.security.models.Principal;
 import com.cyecize.summer.areas.template.services.TemplateRenderingTwigService;
@@ -70,7 +72,9 @@ public final class MagicConfigurationProducer {
                 put(NotNullConstraint.class, Component.class);
                 put(RegExConstraint.class, Component.class);
 
-                //interceptors
+                //security & interceptors
+                put(HttpSecurity.class, Component.class);
+                put(PreAuthorizeAspectHandler.class, Component.class);
                 put(SecurityInterceptor.class, Component.class);
             }});
 

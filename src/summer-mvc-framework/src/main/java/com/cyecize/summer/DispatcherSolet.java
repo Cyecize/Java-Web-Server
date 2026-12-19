@@ -135,9 +135,11 @@ public abstract class DispatcherSolet implements HttpSolet {
     }
 
     private void registerResourceAccessGuard() {
+        final com.cyecize.summer.areas.security.config.SecurityFilterChain filterChain =
+                this.dependencyContainer.getService(com.cyecize.summer.areas.security.config.SecurityFilterChain.class);
         final SecurityConfig securityConfig = this.dependencyContainer.getService(SecurityConfig.class);
-        if (securityConfig != null) {
-            this.registeredResourceGuard = new SummerResourceAccessGuard(this.soletConfig, securityConfig);
+        if (filterChain != null || securityConfig != null) {
+            this.registeredResourceGuard = new SummerResourceAccessGuard(this.soletConfig, filterChain, securityConfig);
             ResourceAccessGuardRegistry.register(this.registeredResourceGuard);
         }
     }

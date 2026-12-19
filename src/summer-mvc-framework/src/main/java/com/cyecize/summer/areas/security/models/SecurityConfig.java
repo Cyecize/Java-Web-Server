@@ -11,6 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Legacy 1.x security configuration. Retained in 1.4 for backwards compatibility.
+ * For new applications, prefer {@link com.cyecize.summer.areas.security.config.SecurityFilterChain}
+ * built via {@link com.cyecize.summer.areas.security.config.HttpSecurity}.
+ */
+@Deprecated(since = "1.4")
 public class SecurityConfig {
 
     private int securityInterceptorOrder = 0;

@@ -71,7 +71,8 @@ public class MyApp extends DispatcherSolet {
 
 ## Documentation
 
-- **[Getting Started with Javache & Summer 1.4](docs/GETTING-STARTED-1.4.md)** — Embedded & standalone setup, REST, Security 1.4, WebSockets, SPA hosting, `FileResponse`, MapStruct/Lombok, Async & Scheduling.
+- **[The Javache & Summer 1.4 Handbook (Учебник)](docs/handbook/README.md)** — Complete, chapter-by-chapter textbook walking through every module, the HTTP/1.1 pipeline, WebSockets, `ResourceAccessGuard`, Broccolina → Summer integration, `SecurityFilterChain`, Virtual Thread concurrency, 1.3 → 1.4 architectural diff, and Apache Tomcat comparison.
+- **[Getting Started with Javache & Summer 1.4](docs/GETTING-STARTED-1.4.md)** — Quick setup guide for Embedded & Standalone, REST, Security 1.4, WebSockets, SPA hosting, `FileResponse`, MapStruct/Lombok, Async & Scheduling.
 - **[Architecture & Data-Flow Diagrams](docs/ARCHITECTURE-1.4.md)** — Visual Mermaid diagrams of the module graph, request/WebSocket pipeline, Virtual Threads + `RequestContext` isolation, Magic-IoC 3.0 plugins, and HTTP/2 & Spring parity roadmaps.
 - **[Migration Guide (1.3 → 1.4)](docs/MIGRATION-1.3-TO-1.4.md)** — Upgrading from local fat JARs (`1.3`) to the Maven repo (`1.3` drop-in or `1.4` Java 25 LTS).
 - **[Security Audit & Hardening Report](docs/SECURITY-AUDIT-1.4.md)** — Detailed breakdown of all security fixes and production deployment checklist.

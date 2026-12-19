@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -62,14 +63,17 @@ public class UserConfigServiceImpl implements UserConfigService {
     }
 
     private void readFile(File file) {
-        try (final FileInputStream inputStream = new FileInputStream(file)) {
-            final BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream));
+        try (FileInputStream inputStream = new FileInputStream(file);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
 
-            while (reader.ready()) {
-                final String line = reader.readLine();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                final String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) {
+                    continue;
+                }
 
                 final int delimiterIndex = line.indexOf('=');
-                //If there is no '=' sign.
                 if (delimiterIndex == -1) {
                     continue;
                 }
@@ -82,7 +86,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                     value = valFromEnv;
                 } else {
                     value = delimiterIndex == line.length() - 1
-                            ? null //there is no value after '', in that case read null.
+                            ? null
                             : line.substring(delimiterIndex + 1).trim();
                 }
 
@@ -93,23 +97,16 @@ public class UserConfigServiceImpl implements UserConfigService {
         }
     }
 
-    /**
-     * Check the value for any placeholders and if there are, parse them.
-     * //TODO extract into it's own service if the logic gets too complex.
-     *
-     * @param value - the value provided by the user.
-     * @return parsed string.
-     */
     private String parseValue(String value) {
         if (value == null) {
             return null;
         }
-        final String placeholdersRegex = "\\$\\{(?<source>\\w+)\\.(?<key>\\w+)\\}";
+        final String placeholdersRegex = "\\$\\{(?<source>[a-zA-Z0-9_]+)\\.(?<key>[a-zA-Z0-9_.-]+)\\}";
         final Pattern placeholdersPattern = Pattern.compile(placeholdersRegex);
 
         final Matcher matcher = placeholdersPattern.matcher(value);
+        final StringBuilder result = new StringBuilder();
 
-        String formattedValue = value;
         while (matcher.find()) {
             final String source = matcher.group("source");
             final String key = matcher.group("key");
@@ -121,16 +118,14 @@ public class UserConfigServiceImpl implements UserConfigService {
                             "Could not find environment variable with name '%s'.", key
                     ));
                 }
-
-                formattedValue = formattedValue.replaceFirst(placeholdersRegex, envValue);
-
+                matcher.appendReplacement(result, Matcher.quoteReplacement(envValue));
             } else {
                 throw new ConfigurationMissingException(String.format(
                         "Unable to parse value '%s'! Source '%s' is incorrect!", value, source
                 ));
             }
         }
-
-        return formattedValue;
+        matcher.appendTail(result);
+        return result.toString();
     }
 }

@@ -92,8 +92,8 @@ public class SoletDispatcher implements RequestHandler {
             return false;
         }
 
-        this.sessionManagementService.initSessionIfExistent(request);
         final HttpSolet solet = this.soletCandidateFinder.findSoletCandidate(request);
+        this.sessionManagementService.initSessionIfExistent(request);
 
         if (solet == null || !this.runSolet(solet, request, response)) {
             return false;
@@ -133,6 +133,9 @@ public class SoletDispatcher implements RequestHandler {
             return solet.hasIntercepted();
         } catch (Exception ex) {
             this.loggingService.printStackTrace(ex);
+            if (response.getStatusCode() == null || response.getStatusCode() == HttpStatus.OK) {
+                response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            }
         }
 
         return true;

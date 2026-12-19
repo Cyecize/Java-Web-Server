@@ -115,9 +115,14 @@ public class JavacheConfigServiceImpl implements JavacheConfigService {
             );
         }
 
-        final String configFileContent = new Reader().readAllLines(new FileInputStream(priorityConfigFile));
+        final String configFileContent;
+        try (FileInputStream fis = new FileInputStream(priorityConfigFile)) {
+            configFileContent = new Reader().readAllLines(fis);
+        }
 
-        this.requestHandlers = Arrays.stream(configFileContent.split(",\\s+"))
+        this.requestHandlers = Arrays.stream(configFileContent.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
                 .collect(Collectors.toCollection(LinkedList::new));
     }
 
@@ -126,7 +131,7 @@ public class JavacheConfigServiceImpl implements JavacheConfigService {
      */
     private void initDefaultConfigParams() {
         this.configParameters = new HashMap<>();
-        this.configParameters.put(JavacheConfigValue.MAX_REQUEST_SIZE.name(), Integer.MAX_VALUE);
+        this.configParameters.put(JavacheConfigValue.MAX_REQUEST_SIZE.name(), 50 * 1024 * 1024);
         this.configParameters.put(JavacheConfigValue.SHOW_REQUEST_LOG.name(), false);
         this.configParameters.put(JavacheConfigValue.ASSETS_DIR_NAME.name(), "assets/");
         this.configParameters.put(JavacheConfigValue.WEB_APPS_DIR_NAME.name(), "webapps/");
@@ -161,25 +166,29 @@ public class JavacheConfigServiceImpl implements JavacheConfigService {
             return;
         }
 
-        final BufferedReader bufferedReader =
-                new BufferedReader(new InputStreamReader(new FileInputStream(CONFIG_FILE_PATH)));
-        //TODO: refactor the parsing -> case when user has ':' in his value.
-        while (bufferedReader.ready()) {
-            final String line = bufferedReader.readLine();
-            final String[] keyValuePair = line.trim().split(":\\s+");
+        try (BufferedReader bufferedReader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(CONFIG_FILE_PATH), java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = bufferedReader.readLine()) != null) {
+                final String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    continue;
+                }
+                final int colon = trimmed.indexOf(':');
+                if (colon <= 0) {
+                    continue;
+                }
+                final String key = trimmed.substring(0, colon).trim().toUpperCase();
+                final String val = trimmed.substring(colon + 1).trim();
 
-            if (keyValuePair.length != 2) {
-                continue;
+                if (!this.configParameters.containsKey(key)) {
+                    continue;
+                }
+
+                this.configParameters.put(key, this.dataResolver.resolve(
+                        this.configParameters.get(key).getClass(), val
+                ));
             }
-
-            keyValuePair[0] = keyValuePair[0].toUpperCase();
-            if (!this.configParameters.containsKey(keyValuePair[0])) {
-                continue;
-            }
-
-            this.configParameters.put(keyValuePair[0], this.dataResolver.resolve(
-                    this.configParameters.get(keyValuePair[0]).getClass(), keyValuePair[1]
-            ));
         }
     }
 

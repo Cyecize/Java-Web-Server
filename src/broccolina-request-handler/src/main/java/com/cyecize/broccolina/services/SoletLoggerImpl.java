@@ -4,8 +4,7 @@ import com.cyecize.javache.services.LoggingService;
 import com.cyecize.solet.SoletLogger;
 
 /**
- * Adapter service transferring {@link LoggingService} into a service
- * that is visible from solets.
+ * Adapter transferring {@link LoggingService} into {@link SoletLogger} without double-formatting '%'.
  */
 public class SoletLoggerImpl implements SoletLogger {
 
@@ -34,8 +33,9 @@ public class SoletLoggerImpl implements SoletLogger {
     }
 
     private String getFormattedMsg(Object msg, Object... params) {
-        return String.format("[%s] ", appName) +
-                String.format(msg + "", params);
+        final String raw = String.valueOf(msg);
+        final String body = (params != null && params.length > 0) ? String.format(raw, params) : raw;
+        return "[" + this.appName + "] " + body;
     }
 
     @Override

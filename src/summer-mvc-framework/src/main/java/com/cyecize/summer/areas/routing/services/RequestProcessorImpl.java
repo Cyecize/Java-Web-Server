@@ -146,26 +146,60 @@ public class RequestProcessorImpl implements RequestProcessor {
      * Called when no exceptionListener has been found for a given exception.
      */
     private void whitePageException(HttpSoletResponse response, Throwable ex) {
-        if (ex instanceof ActionInvocationException) {
+        if (ex instanceof ActionInvocationException && ex.getCause() != null) {
             ex = ex.getCause();
         }
 
         response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        response.addHeader("Content-Type", "text/html; charset=UTF-8");
 
-        final ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        final PrintWriter printWriter = new PrintWriter(outputStream);
-        ex.printStackTrace(printWriter);
-        printWriter.flush();
-        printWriter.close();
-
-        response.setContent(String.format(
-                "<h1>Uncaught exception \"%s\".</h1> <br> %s",
-                ex.getMessage(),
-                new String(outputStream.toByteArray())
-                        .replaceAll(Pattern.quote(System.lineSeparator()), "<br>")
-        ));
+        final boolean showDetails = this.shouldPrintExceptions();
+        if (showDetails) {
+            final ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            try (PrintWriter printWriter = new PrintWriter(outputStream, true, java.nio.charset.StandardCharsets.UTF_8)) {
+                ex.printStackTrace(printWriter);
+            }
+            final String safeMsg = escapeHtml(ex.getMessage());
+            final String safeTrace = escapeHtml(outputStream.toString(java.nio.charset.StandardCharsets.UTF_8))
+                    .replace("\r\n", "<br>")
+                    .replace("\n", "<br>");
+            response.setContent(String.format("<h1>Uncaught exception \"%s\".</h1><br><pre>%s</pre>", safeMsg, safeTrace));
+        } else {
+            response.setContent("<h1>500 Internal Server Error</h1>");
+        }
 
         this.soletLogger.printStackTrace(ex);
+    }
+
+    private boolean shouldPrintExceptions() {
+        try {
+            final com.cyecize.solet.SoletConfig cfg = this.dependencyContainer.getService(com.cyecize.solet.SoletConfig.class);
+            if (cfg == null) {
+                return true;
+            }
+            final Object srvCfg = cfg.getAttribute(com.cyecize.solet.SoletConstants.SOLET_CONFIG_SERVER_CONFIG_SERVICE_KEY);
+            if (srvCfg == null) {
+                return true;
+            }
+            final java.lang.reflect.Method m = srvCfg.getClass().getMethod("getConfigParams");
+            @SuppressWarnings("unchecked")
+            final java.util.Map<String, Object> params = (java.util.Map<String, Object>) m.invoke(srvCfg);
+            final Object val = params.get("JAVACHE_PRINT_EXCEPTIONS");
+            return val == null || Boolean.parseBoolean(val.toString());
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private static String escapeHtml(String input) {
+        if (input == null) {
+            return "";
+        }
+        return input.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     private void setSessionAttributes(HttpRequest request) {

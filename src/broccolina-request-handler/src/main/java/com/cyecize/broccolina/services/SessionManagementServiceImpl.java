@@ -11,9 +11,9 @@ import com.cyecize.http.HttpSessionStorageImpl;
 import com.cyecize.ioc.annotations.Service;
 import com.cyecize.solet.HttpSoletRequest;
 
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Date;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class SessionManagementServiceImpl implements SessionManagementService {
@@ -26,58 +26,58 @@ public class SessionManagementServiceImpl implements SessionManagementService {
         this.sessionStorage = new HttpSessionStorageImpl();
     }
 
-    /**
-     * Gets looks for a cookie representing the sessionId.
-     * If the cookie is not present, adds a new session to the HttpRequest.
-     * If the cookie is present, checks if a session with that id exists.
-     * If no session exists or the session is not valid,
-     * removes the cookie and a new session to the HttpRequest.
-     * if the session is valid, sets the session to the HttpRequest.
-     */
     @Override
     public void initSessionIfExistent(HttpSoletRequest request) {
-        final HttpCookie cookie = request.getCookies().get(this.getSessionCookieName(request));
+        final String cookieName = this.getSessionCookieName(request);
+        final HttpCookie cookie = request.getCookies().get(cookieName);
 
-        if (cookie != null) {
+        if (cookie != null && cookie.getValue() != null) {
             final HttpSession session = this.sessionStorage.getSession(cookie.getValue());
             if (this.isSessionValid(session)) {
                 request.setSession(session);
-            } else {
-                request.getCookies().remove(SESSION_COOKIE_NAME);
-                this.addNewSession(request);
+                return;
             }
-        } else {
-            this.addNewSession(request);
+            request.getCookies().remove(cookieName);
         }
+
+        this.addNewSession(request);
     }
 
-    /**
-     * If the session is new, adds it to the sessionStorage map.
-     * If the session is valid, adds a cookie.
-     * If the session is invalid, removes the cookie.
-     */
     @Override
     public void sendSessionIfExistent(HttpSoletRequest request, HttpResponse response) {
         if (request.getSession() == null) {
             return;
         }
 
-        if (this.sessionStorage.getSession(request.getSession().getId()) == null) {
-            this.sessionStorage.addSession(request.getSession());
-        }
+        final HttpSession session = request.getSession();
+        final String cookieName = this.getSessionCookieName(request);
 
-        if (request.getSession().isValid()) {
-            final HttpCookie cookie = new HttpCookieImpl(this.getSessionCookieName(request), request.getSession().getId());
+        if (session.isValid()) {
+            // Only persist & emit cookie if session already exists in storage or has attributes set
+            final boolean alreadyStored = this.sessionStorage.getSession(session.getId()) != null;
+            if (!alreadyStored && session.getAttributes().isEmpty()) {
+                return;
+            }
+            if (!alreadyStored) {
+                this.sessionStorage.addSession(session);
+            }
 
-            final String expires = DateTimeFormatter.RFC_1123_DATE_TIME.format(
-                    ZonedDateTime.now().plusDays(BroccolinaConstants.SESSION_EXPIRE_DAYS)
-            );
-
-            cookie.setPath("/; expires=" + expires);
+            final HttpCookieImpl cookie = new HttpCookieImpl(cookieName, session.getId());
+            cookie.setPath("/");
+            cookie.setHttpOnly(true);
+            cookie.setSameSite("Lax");
+            cookie.setMaxAge(TimeUnit.DAYS.toSeconds(BroccolinaConstants.SESSION_EXPIRE_DAYS));
+            cookie.setExpires(Instant.now().plus(BroccolinaConstants.SESSION_EXPIRE_DAYS, ChronoUnit.DAYS));
 
             response.addCookie(cookie);
         } else {
-            response.addCookie(SESSION_COOKIE_NAME, "removed; expires=" + new Date(0).toString());
+            final HttpCookieImpl expired = new HttpCookieImpl(cookieName, "");
+            expired.setPath("/");
+            expired.setHttpOnly(true);
+            expired.setSameSite("Lax");
+            expired.setMaxAge(0L);
+            expired.setExpires(Instant.EPOCH);
+            response.addCookie(expired);
         }
     }
 
@@ -100,6 +100,11 @@ public class SessionManagementServiceImpl implements SessionManagementService {
     }
 
     private String getSessionCookieName(HttpSoletRequest request) {
-        return SESSION_COOKIE_NAME + request.getContextPath();
+        final String ctx = request.getContextPath();
+        if (ctx == null || ctx.isEmpty() || "/".equals(ctx)) {
+            return SESSION_COOKIE_NAME;
+        }
+        final String sanitized = ctx.replaceAll("[^a-zA-Z0-9_-]", "_");
+        return SESSION_COOKIE_NAME + "_" + sanitized;
     }
 }

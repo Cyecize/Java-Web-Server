@@ -37,17 +37,19 @@ public class SoletCandidateFinderImpl implements SoletCandidateFinder {
         request.setContextPath(this.resolveCurrentRequestAppName(request));
 
         final String requestUrl = request.getRequestURL();
-        final Pattern applicationRouteMatchPattern = Pattern
-                .compile(Pattern.quote(request.getContextPath() + "\\/[a-zA-Z0-9]+\\/"));
-
-        final Matcher applicationRouteMatcher = applicationRouteMatchPattern.matcher(requestUrl);
 
         if (this.soletMap.containsKey(requestUrl)) {
             return this.soletMap.get(requestUrl);
         }
 
+        // Only quote the literal contextPath prefix, NOT the regex segment pattern!
+        final Pattern applicationRouteMatchPattern = Pattern.compile(
+                "^" + Pattern.quote(request.getContextPath()) + "/[a-zA-Z0-9_-]+/"
+        );
+        final Matcher applicationRouteMatcher = applicationRouteMatchPattern.matcher(requestUrl);
+
         if (applicationRouteMatcher.find()) {
-            String applicationRoute = applicationRouteMatcher.group(0) + "*";
+            final String applicationRoute = applicationRouteMatcher.group(0) + "*";
             if (this.soletMap.containsKey(applicationRoute)) {
                 return this.soletMap.get(applicationRoute);
             }
@@ -61,9 +63,19 @@ public class SoletCandidateFinderImpl implements SoletCandidateFinder {
     }
 
     private String resolveCurrentRequestAppName(HttpSoletRequest request) {
+        if (this.applicationNames == null) {
+            return "";
+        }
+        final String url = request.getRequestURL();
+        final String normalizedRoot = this.rootAppName == null ? "" : this.rootAppName.replaceFirst("^/+", "");
         for (String applicationName : this.applicationNames) {
-            if (request.getRequestURL().startsWith(applicationName) && !applicationName.equals(this.rootAppName)) {
-                return applicationName;
+            final String normalizedApp = applicationName.replaceFirst("^/+", "");
+            if (normalizedApp.isEmpty() || normalizedApp.equals(normalizedRoot)) {
+                continue;
+            }
+            final String prefix = "/" + normalizedApp;
+            if (url.equals(prefix) || url.startsWith(prefix + "/")) {
+                return prefix;
             }
         }
 

@@ -1,8 +1,8 @@
 package com.cyecize.http;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class HttpSessionImpl implements HttpSession {
 
@@ -10,12 +10,19 @@ public class HttpSessionImpl implements HttpSession {
 
     private final String sessionId;
 
-    private boolean isSessionValid;
+    private volatile boolean isSessionValid;
 
-    public HttpSessionImpl(){
+    private final long createdAtMillis;
+
+    private volatile long lastAccessedAtMillis;
+
+    public HttpSessionImpl() {
         this.isSessionValid = true;
         this.sessionId = UUID.randomUUID().toString();
-        this.sessionAttributes = new HashMap<>();
+        this.sessionAttributes = new ConcurrentHashMap<>();
+        final long now = System.currentTimeMillis();
+        this.createdAtMillis = now;
+        this.lastAccessedAtMillis = now;
     }
 
     @Override
@@ -26,7 +33,15 @@ public class HttpSessionImpl implements HttpSession {
 
     @Override
     public void addAttribute(String name, Object attribute) {
-        this.sessionAttributes.put(name, attribute);
+        if (name == null) {
+            return;
+        }
+        if (attribute == null) {
+            this.sessionAttributes.remove(name);
+        } else {
+            this.sessionAttributes.put(name, attribute);
+        }
+        this.touch();
     }
 
     @Override
@@ -41,11 +56,32 @@ public class HttpSessionImpl implements HttpSession {
 
     @Override
     public Object getAttribute(String key) {
+        if (key == null) {
+            return null;
+        }
+        this.touch();
         return this.sessionAttributes.get(key);
     }
 
     @Override
     public Map<String, Object> getAttributes() {
         return this.sessionAttributes;
+    }
+
+    public long getCreatedAtMillis() {
+        return this.createdAtMillis;
+    }
+
+    public long getLastAccessedAtMillis() {
+        return this.lastAccessedAtMillis;
+    }
+
+    public void touch() {
+        this.lastAccessedAtMillis = System.currentTimeMillis();
+    }
+
+    public boolean isExpired(long maxInactiveIntervalMillis) {
+        return maxInactiveIntervalMillis > 0
+                && (System.currentTimeMillis() - this.lastAccessedAtMillis) > maxInactiveIntervalMillis;
     }
 }

@@ -9,12 +9,12 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.util.Date;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 @Service
 public class LoggingServiceImpl implements LoggingService {
 
-    //TODO: make this configurable.
     private static final String LOGS_FILE_NAME = "javache.log";
 
     private final JavacheConfigService configService;
@@ -44,57 +44,62 @@ public class LoggingServiceImpl implements LoggingService {
 
     @Override
     public void printStackTrace(Throwable throwable) {
+        if (throwable == null) {
+            return;
+        }
         final ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        final PrintWriter printWriter = new PrintWriter(outputStream);
-
-        throwable.printStackTrace(printWriter);
-        printWriter.flush();
-        printWriter.close();
-
-        this.error(new String(outputStream.toByteArray()));
+        try (PrintWriter printWriter = new PrintWriter(outputStream, true, StandardCharsets.UTF_8)) {
+            throwable.printStackTrace(printWriter);
+        }
+        this.error(outputStream.toString(StandardCharsets.UTF_8));
     }
 
     private synchronized void print(String type, Object msg, Object... params) {
-        final String formattedMsg = String.format("[%s][%s] %s", this.getDate(), type, String.format(msg + "", params));
+        final String raw = String.valueOf(msg);
+        final String body;
+        if (params != null && params.length > 0) {
+            String formatted;
+            try {
+                formatted = String.format(raw, params);
+            } catch (RuntimeException ex) {
+                formatted = raw;
+            }
+            body = formatted;
+        } else {
+            body = raw;
+        }
+
+        final String formattedMsg = "[" + Instant.now() + "][" + type + "] " + body;
         System.out.println(formattedMsg);
         this.writeToFile(formattedMsg);
     }
 
-    private String getDate() {
-        return new Date().toInstant().toString();
-    }
-
-    /**
-     * Appends a given text to the log file.
-     * Creates the log file if it doesn't exist.
-     *
-     * @param msg - given text.
-     */
     private void writeToFile(String msg) {
+        if (this.filePath == null) {
+            return;
+        }
         try {
             final File file = new File(this.filePath);
-            if (!file.exists()) {
-                file.createNewFile();
+            final File parent = file.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
             }
-
-            try (final PrintWriter printer = new PrintWriter(new FileWriter(this.filePath, true))) {
+            try (PrintWriter printer = new PrintWriter(new FileWriter(file, StandardCharsets.UTF_8, true))) {
                 printer.println(msg);
             }
-
         } catch (IOException ex) {
-            throw new RuntimeException(ex);
+            System.err.println("[LoggingService] Failed writing log file: " + ex.getMessage());
         }
     }
 
-    /**
-     * Creates the log dir if it doesn't exist, sets up the path to the logs file.
-     */
     private void initLogsFile() {
-        final String logsDir = this.configService.getConfigParamString(JavacheConfigValue.JAVACHE_WORKING_DIRECTORY) +
-                this.configService.getConfigParamString(JavacheConfigValue.LOGS_DIR_NAME);
+        final String logsDir = this.configService.getConfigParamString(JavacheConfigValue.JAVACHE_WORKING_DIRECTORY)
+                + this.configService.getConfigParamString(JavacheConfigValue.LOGS_DIR_NAME);
 
-        new File(logsDir).mkdir();
-
-        this.filePath = logsDir + LOGS_FILE_NAME;
+        final File dir = new File(logsDir);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        this.filePath = new File(dir, LOGS_FILE_NAME).getPath();
     }
 }

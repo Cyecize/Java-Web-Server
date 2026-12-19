@@ -49,13 +49,9 @@ public class CacheControlServiceImpl implements CacheControlService {
             return;
         }
 
-        String responseCacheControl = request.getHeader(ToyoteConstants.CACHE_CONTROL_HEADER_NAME);
-        if (responseCacheControl == null && this.mediaTypeCacheMap.containsKey(fileMediaType)) {
-            responseCacheControl = this.mediaTypeCacheMap.get(fileMediaType);
-        }
-
-        if (responseCacheControl != null) {
-            response.addHeader(ToyoteConstants.CACHE_CONTROL_HEADER_NAME, responseCacheControl);
+        // Server-authoritative Cache-Control: never echo untrusted client request Cache-Control headers.
+        if (this.mediaTypeCacheMap != null && this.mediaTypeCacheMap.containsKey(fileMediaType)) {
+            response.addHeader(ToyoteConstants.CACHE_CONTROL_HEADER_NAME, this.mediaTypeCacheMap.get(fileMediaType));
         }
     }
 

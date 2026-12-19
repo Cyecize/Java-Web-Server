@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,6 +50,8 @@ public class ServerImpl implements Server {
 
     private final CountDownLatch boundLatch = new CountDownLatch(1);
 
+    private final Set<Socket> activeSockets = ConcurrentHashMap.newKeySet();
+
     private volatile ServerSocket serverSocket;
 
     private volatile ExecutorService virtualThreadExecutor;
@@ -77,22 +81,24 @@ public class ServerImpl implements Server {
      */
     @Override
     public void run() throws IOException {
-        final ServerSocket socket = new ServerSocket(this.port);
-        socket.setSoTimeout(ACCEPT_TIMEOUT_MILLISECONDS);
-        this.serverSocket = socket;
-
-        final ExecutorService executor = Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("javache-conn-", 0).factory()
-        );
-        this.virtualThreadExecutor = executor;
-
-        final Semaphore concurrencySemaphore = new Semaphore(this.maxConcurrentConnections);
-        this.running.set(true);
-        this.boundLatch.countDown();
-
-        this.loggingService.info(String.format(LISTENING_MESSAGE_FORMAT, socket.getLocalPort()));
-
+        ServerSocket socket = null;
+        ExecutorService executor = null;
         try {
+            socket = new ServerSocket(this.port);
+            socket.setSoTimeout(ACCEPT_TIMEOUT_MILLISECONDS);
+            this.serverSocket = socket;
+
+            executor = Executors.newThreadPerTaskExecutor(
+                    Thread.ofVirtual().name("javache-conn-", 0).factory()
+            );
+            this.virtualThreadExecutor = executor;
+
+            final Semaphore concurrencySemaphore = new Semaphore(this.maxConcurrentConnections);
+            this.running.set(true);
+            this.boundLatch.countDown();
+
+            this.loggingService.info(String.format(LISTENING_MESSAGE_FORMAT, socket.getLocalPort()));
+
             while (this.running.get() && !socket.isClosed()) {
                 try {
                     final Socket clientSocket = socket.accept();
@@ -122,15 +128,18 @@ public class ServerImpl implements Server {
                             this.keepAliveMaxRequests
                     );
 
+                    this.activeSockets.add(clientSocket);
                     try {
                         executor.execute(() -> {
                             try {
                                 handler.run();
                             } finally {
+                                this.activeSockets.remove(clientSocket);
                                 concurrencySemaphore.release();
                             }
                         });
                     } catch (RuntimeException rejected) {
+                        this.activeSockets.remove(clientSocket);
                         concurrencySemaphore.release();
                         closeSocketQuietly(clientSocket);
                     }
@@ -146,18 +155,28 @@ public class ServerImpl implements Server {
             this.running.set(false);
             this.boundLatch.countDown();
             closeServerSocketQuietly(socket);
+            this.closeAllActiveSockets();
             shutdownExecutor(executor);
         }
     }
 
     /**
-     * Gracefully stops accepting new connections and drains active virtual-thread requests.
+     * Gracefully stops accepting new connections, closes idle/active sockets to unblock readers,
+     * and drains active virtual-thread requests.
      */
     @Override
     public void stop() {
         this.running.set(false);
         closeServerSocketQuietly(this.serverSocket);
+        this.closeAllActiveSockets();
         shutdownExecutor(this.virtualThreadExecutor);
+    }
+
+    private void closeAllActiveSockets() {
+        for (Socket clientSocket : this.activeSockets) {
+            closeSocketQuietly(clientSocket);
+        }
+        this.activeSockets.clear();
     }
 
     @Override

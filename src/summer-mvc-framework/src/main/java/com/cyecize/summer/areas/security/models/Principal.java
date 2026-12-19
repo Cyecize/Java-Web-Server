@@ -6,6 +6,8 @@ import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.summer.areas.security.UserDetailsContextHolder;
 import com.cyecize.summer.areas.security.interfaces.GrantedAuthority;
 import com.cyecize.summer.areas.security.interfaces.UserDetails;
+import com.cyecize.summer.areas.startup.context.RequestContext;
+import com.cyecize.summer.areas.startup.context.RequestContextHolder;
 import com.cyecize.summer.common.annotations.Component;
 import com.cyecize.summer.constants.SecurityConstants;
 
@@ -24,6 +26,7 @@ public class Principal {
 
     public void setUser(UserDetails user) {
         UserDetailsContextHolder.setUserDetails(user);
+        markContextUserModified();
     }
 
     /**
@@ -31,6 +34,7 @@ public class Principal {
      */
     public void login(UserDetails user, HttpSoletRequest request) {
         UserDetailsContextHolder.setUserDetails(user);
+        markContextUserModified();
         if (request != null) {
             final HttpSession oldSession = request.getSession();
             if (oldSession != null) {
@@ -52,8 +56,16 @@ public class Principal {
      */
     public void logout(HttpSoletRequest request) {
         UserDetailsContextHolder.clear();
+        markContextUserModified();
         if (request != null && request.getSession() != null) {
             request.getSession().invalidate();
+        }
+    }
+
+    private static void markContextUserModified() {
+        final RequestContext ctx = RequestContextHolder.getContext();
+        if (ctx != null) {
+            ctx.markUserDetailsModified();
         }
     }
 

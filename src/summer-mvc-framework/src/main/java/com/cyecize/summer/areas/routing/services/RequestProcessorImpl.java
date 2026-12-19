@@ -71,9 +71,7 @@ public class RequestProcessorImpl implements RequestProcessor {
         RequestContextHolder.setContext(requestContext);
 
         try {
-            if (!stateless) {
-                this.loadSecurityContext(request);
-            }
+            final UserDetails initialSessionUser = !stateless ? this.loadSecurityContext(request) : null;
 
             final AtomicBoolean intercepted = new AtomicBoolean(true);
 
@@ -106,7 +104,7 @@ public class RequestProcessorImpl implements RequestProcessor {
             }
 
             if (!stateless) {
-                this.setSessionAttributes(request);
+                this.setSessionAttributes(request, requestContext, initialSessionUser);
             }
             return true;
         } finally {
@@ -114,12 +112,13 @@ public class RequestProcessorImpl implements RequestProcessor {
         }
     }
 
-    private void loadSecurityContext(HttpSoletRequest request) {
+    private UserDetails loadSecurityContext(HttpSoletRequest request) {
         final HttpSession session = request.getSession();
         final UserDetails user = session != null
                 ? (UserDetails) session.getAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY)
                 : null;
         UserDetailsContextHolder.setUserDetails(user);
+        return user;
     }
 
     private boolean executeActionMethod(HttpSoletRequest request, HttpSoletResponse response) throws Exception {
@@ -207,24 +206,25 @@ public class RequestProcessorImpl implements RequestProcessor {
                 .replace("'", "&#39;");
     }
 
-    private void setSessionAttributes(HttpRequest request) {
+    private void setSessionAttributes(HttpRequest request, RequestContext requestContext, UserDetails initialSessionUser) {
         final HttpSession session = request.getSession();
         if (session == null || !session.isValid()) {
             return;
         }
-        final UserDetails user = this.dependencyContainer.getService(Principal.class).getUser();
-        final Map<String, Object> redirectAttrs = this.dependencyContainer.getService(RedirectAttributes.class).getAttributes();
-        final List<?> errors = this.dependencyContainer.getService(BindingResult.class).getErrors();
-
-        final boolean hasExistingSessionData = !session.getAttributes().isEmpty();
-        final boolean hasNewData = user != null || !redirectAttrs.isEmpty() || !errors.isEmpty();
-
-        if (!hasExistingSessionData && !hasNewData) {
-            return;
+        final UserDetails finalUser = this.dependencyContainer.getService(Principal.class).getUser();
+        final boolean userChanged = requestContext.isUserDetailsModified() || finalUser != initialSessionUser;
+        if (userChanged) {
+            session.addAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY, finalUser);
         }
 
-        session.addAttribute(SecurityConstants.SESSION_USER_DETAILS_KEY, user);
-        session.addAttribute(RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID, redirectAttrs);
-        session.addAttribute(RoutingConstants.BINDING_ERRORS_SESSION_ID, errors);
+        final Map<String, Object> redirectAttrs = this.dependencyContainer.getService(RedirectAttributes.class).getAttributes();
+        if (!redirectAttrs.isEmpty()) {
+            session.addAttribute(RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID, new java.util.LinkedHashMap<>(redirectAttrs));
+        }
+
+        final List<?> errors = this.dependencyContainer.getService(BindingResult.class).getErrors();
+        if (!errors.isEmpty()) {
+            session.addAttribute(RoutingConstants.BINDING_ERRORS_SESSION_ID, new java.util.ArrayList<>(errors));
+        }
     }
 }

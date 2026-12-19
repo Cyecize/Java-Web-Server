@@ -20,7 +20,20 @@ public class DefaultSessionFactory implements SessionScopeFactory<Object> {
     @Override
     public Object getInstance(ServiceDetails serviceDetails, HttpSoletRequest request,
                               DependencyContainer dependencyContainer) {
-        final HttpSession session = request.getSession();
+        return this.getInstance(serviceDetails, request, dependencyContainer, null);
+    }
+
+    public Object getInstance(ServiceDetails serviceDetails,
+                              HttpSoletRequest request,
+                              DependencyContainer dependencyContainer,
+                              java.util.function.Supplier<Object> objectFactory) {
+        final HttpSession session = request != null ? request.getSession() : null;
+        if (session == null) {
+            return objectFactory != null
+                    ? objectFactory.get()
+                    : dependencyContainer.getNewInstance(serviceDetails.getServiceType(), serviceDetails.getInstanceName());
+        }
+
         final String attrKey = SESSION_BEAN_PREFIX
                 + serviceDetails.getServiceType().getName()
                 + ":"
@@ -36,10 +49,9 @@ public class DefaultSessionFactory implements SessionScopeFactory<Object> {
             if (existing != null) {
                 return existing;
             }
-            final Object instance = dependencyContainer.getNewInstance(
-                    serviceDetails.getServiceType(),
-                    serviceDetails.getInstanceName()
-            );
+            final Object instance = objectFactory != null
+                    ? objectFactory.get()
+                    : dependencyContainer.getNewInstance(serviceDetails.getServiceType(), serviceDetails.getInstanceName());
             session.addAttribute(attrKey, instance);
             return instance;
         }

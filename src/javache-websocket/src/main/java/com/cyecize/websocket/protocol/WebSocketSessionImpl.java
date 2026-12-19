@@ -175,8 +175,8 @@ public class WebSocketSessionImpl implements WebSocketSession {
     @Override
     public void close(CloseStatus status) throws IOException {
         this.open.set(false);
-        if (this.closeFrameSent.compareAndSet(false, true)) {
-            synchronized (this.writeLock) {
+        synchronized (this.writeLock) {
+            if (this.closeFrameSent.compareAndSet(false, true)) {
                 try {
                     if (this.socket == null || !this.socket.isClosed()) {
                         WebSocketFrameCodec.writeServerFrame(
@@ -188,11 +188,11 @@ public class WebSocketSessionImpl implements WebSocketSession {
                 } catch (IOException ignored) {
                 }
             }
-        }
-        if (this.socket != null && !this.socket.isClosed()) {
-            try {
-                this.socket.close();
-            } catch (IOException ignored) {
+            if (this.socket != null && !this.socket.isClosed()) {
+                try {
+                    this.socket.close();
+                } catch (IOException ignored) {
+                }
             }
         }
     }

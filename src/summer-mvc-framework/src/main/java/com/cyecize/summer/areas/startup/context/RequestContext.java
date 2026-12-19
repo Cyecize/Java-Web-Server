@@ -28,6 +28,8 @@ public class RequestContext {
 
     private final List<Object> flashServices = new ArrayList<>();
 
+    private boolean userDetailsModified;
+
     public RequestContext(HttpSoletRequest request, HttpSoletResponse response) {
         this.request = request;
         this.response = response;
@@ -76,5 +78,13 @@ public class RequestContext {
 
     public void clearFlashServices() {
         this.flashServices.clear();
+    }
+
+    public void markUserDetailsModified() {
+        this.userDetailsModified = true;
+    }
+
+    public boolean isUserDetailsModified() {
+        return this.userDetailsModified;
     }
 }

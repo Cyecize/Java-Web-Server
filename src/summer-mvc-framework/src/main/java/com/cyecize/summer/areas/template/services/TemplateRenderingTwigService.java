@@ -101,6 +101,11 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
             return template.render(model);
         } catch (JtwigException ex) {
             throw new TemplateRenderException("Failed to render template \"" + view + "\": " + ex.getMessage(), ex);
+        } finally {
+            // JTwig 5.87 does not clear its ThreadLocal/InheritableThreadLocal holders in a finally block;
+            // clean up explicitly so failed renders never leak Model/UserDetails across Keep-Alive Virtual Threads.
+            org.jtwig.render.context.RenderContextHolder.remove();
+            org.jtwig.environment.EnvironmentHolder.remove();
         }
     }
 

@@ -13,6 +13,12 @@ public interface SessionScopeManager {
      */
     Object getSessionScopedInstance(ServiceDetails serviceDetails, HttpSoletRequest request);
 
+    default Object getSessionScopedInstance(ServiceDetails serviceDetails,
+                                            HttpSoletRequest request,
+                                            java.util.function.Supplier<Object> objectFactory) {
+        return this.getSessionScopedInstance(serviceDetails, request);
+    }
+
     /**
      * @deprecated Session-scoped beans are now resolved lazily and thread-safely via {@code SessionScopeProvider}.
      */

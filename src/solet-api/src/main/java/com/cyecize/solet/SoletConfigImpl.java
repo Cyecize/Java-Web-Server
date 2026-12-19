@@ -1,14 +1,14 @@
 package com.cyecize.solet;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SoletConfigImpl implements SoletConfig {
     private final Map<String, Object> attributes;
 
     public SoletConfigImpl() {
-        this.attributes = new HashMap<>();
+        this.attributes = new ConcurrentHashMap<>();
     }
 
     @Override

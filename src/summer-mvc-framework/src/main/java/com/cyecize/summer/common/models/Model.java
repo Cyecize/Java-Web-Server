@@ -26,8 +26,9 @@ public class Model extends JtwigModel {
         final Map<String, Object> attributes = session != null
                 ? (Map<String, Object>) session.getAttribute(RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID)
                 : null;
-        if (attributes != null) {
-            this.populateModel(attributes);
+        if (attributes != null && !attributes.isEmpty()) {
+            this.populateModel(new LinkedHashMap<>(attributes));
+            session.addAttribute(RoutingConstants.REDIRECT_ATTRIBUTES_SESSION_ID, null);
         }
     }
 

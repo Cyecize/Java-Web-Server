@@ -22,9 +22,15 @@ public class RedirectedBindingResult {
     @SuppressWarnings("unchecked")
     public RedirectedBindingResult(HttpSession session) {
         this();
-        List<FieldError> errors = (List<FieldError>) session.getAttribute(RoutingConstants.BINDING_ERRORS_SESSION_ID);
-        if (errors != null) {
-            this.errors = errors;
+        if (session != null) {
+            final List<FieldError> sessionErrors = (List<FieldError>) session.getAttribute(
+                    RoutingConstants.BINDING_ERRORS_SESSION_ID
+            );
+            if (sessionErrors != null && !sessionErrors.isEmpty()) {
+                // Defensive copy & one-shot consumption so concurrent same-session requests never share or clobber errors
+                this.errors = new ArrayList<>(sessionErrors);
+                session.addAttribute(RoutingConstants.BINDING_ERRORS_SESSION_ID, null);
+            }
         }
     }
 

@@ -35,25 +35,30 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class Java25SafeJtwigReflection {
 
-    private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
+    private static volatile boolean installed = false;
 
     private Java25SafeJtwigReflection() {
     }
 
     public static void install() {
-        if (!INSTALLED.compareAndSet(false, true)) {
+        if (installed) {
             return;
         }
-        try {
-            final Field instanceField = JavaClassManager.class.getDeclaredField("INSTANCE");
-            instanceField.setAccessible(true);
-            instanceField.set(null, new JavaClassManager(
-                    new SafeJavaClassFactory(),
-                    new ConcurrentHashMap<>()
-            ));
-        } catch (ReflectiveOperationException ex) {
-            INSTALLED.set(false);
-            throw new IllegalStateException("Failed to install Java 25 safe JTwig reflection factory.", ex);
+        synchronized (Java25SafeJtwigReflection.class) {
+            if (installed) {
+                return;
+            }
+            try {
+                final Field instanceField = JavaClassManager.class.getDeclaredField("INSTANCE");
+                instanceField.setAccessible(true);
+                instanceField.set(null, new JavaClassManager(
+                        new SafeJavaClassFactory(),
+                        new ConcurrentHashMap<>()
+                ));
+                installed = true;
+            } catch (ReflectiveOperationException ex) {
+                throw new IllegalStateException("Failed to install Java 25 safe JTwig reflection factory.", ex);
+            }
         }
     }
 

@@ -104,7 +104,6 @@ public abstract class DispatcherSolet implements HttpSolet {
     @Override
     public final void init(SoletConfig soletConfig) {
         this.soletConfig = soletConfig;
-        this.hasInitialized = true;
 
         final Map<String, Object> javacheConfig = JavacheConfigServiceUtils.getConfigParams(soletConfig);
         final UserConfigService userConfigService = new UserConfigServiceImpl(soletConfig, javacheConfig);
@@ -123,6 +122,7 @@ public abstract class DispatcherSolet implements HttpSolet {
         this.registerResourceAccessGuard();
         this.initWebSockets();
 
+        this.hasInitialized = true;
         this.onApplicationLoaded();
     }
 

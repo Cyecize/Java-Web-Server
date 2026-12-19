@@ -25,9 +25,9 @@ public class SessionScopeProvider implements ScopeProvider {
     public Object get(ServiceDetails serviceDetails, Supplier<Object> objectFactory) {
         final RequestContext ctx = RequestContextHolder.getContext();
         final SessionScopeManager manager = this.sessionScopeManager;
-        if (ctx == null || ctx.getRequest() == null || manager == null) {
+        if (ctx == null || ctx.getRequest() == null || ctx.getRequest().getSession() == null || manager == null) {
             return objectFactory.get();
         }
-        return manager.getSessionScopedInstance(serviceDetails, ctx.getRequest());
+        return manager.getSessionScopedInstance(serviceDetails, ctx.getRequest(), objectFactory);
     }
 }

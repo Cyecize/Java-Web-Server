@@ -6,9 +6,15 @@ import com.cyecize.summer.areas.validation.annotations.RejectedValueExclude;
 import com.cyecize.summer.utils.PathUtils;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.Date;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.UUID;
 
 @RejectedValueExclude
 public class UploadedFileImpl implements UploadedFile {
@@ -30,7 +36,7 @@ public class UploadedFileImpl implements UploadedFile {
             throw new IOException(FILE_IS_NULL_MSG);
         }
 
-        final String name = this.multipartFile.getFieldName() + new Date().getTime()
+        final String name = this.multipartFile.getFieldName() + "_" + UUID.randomUUID()
                 + this.getFileExtension(this.multipartFile.getFileName());
 
         return this.save(relativePath, name);
@@ -57,30 +63,28 @@ public class UploadedFileImpl implements UploadedFile {
         if (!dirs.toPath().startsWith(canonicalAssetsRoot.toPath())) {
             throw new IOException("Invalid upload target path outside assets directory: " + relativePath);
         }
-        if (!dirs.exists()) {
-            dirs.mkdirs();
-        }
+        Files.createDirectories(dirs.toPath());
 
         fileName = fileName.replaceAll("\\\\", "").replaceAll("/", "");
 
         final File file = new File(dirs, fileName).getCanonicalFile();
-        if (!file.toPath().startsWith(canonicalAssetsRoot.toPath())) {
+        final Path targetPath = file.toPath();
+        if (!targetPath.startsWith(canonicalAssetsRoot.toPath())) {
             throw new IOException("Invalid upload file path outside assets directory: " + fileName);
         }
         final String fullPath = file.getCanonicalPath();
 
-        if (file.exists()) {
-            if (overwrite) {
-                file.delete();
-            } else {
+        if (overwrite) {
+            try (InputStream is = this.multipartFile.getInputStream()) {
+                Files.copy(is, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } else {
+            try (InputStream is = this.multipartFile.getInputStream();
+                 OutputStream os = Files.newOutputStream(targetPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                is.transferTo(os);
+            } catch (FileAlreadyExistsException ignored) {
                 return fullPath;
             }
-        }
-
-        file.createNewFile();
-
-        try (final FileOutputStream outputStream = new FileOutputStream(file)) {
-            this.multipartFile.getInputStream().transferTo(outputStream);
         }
 
         return fullPath;

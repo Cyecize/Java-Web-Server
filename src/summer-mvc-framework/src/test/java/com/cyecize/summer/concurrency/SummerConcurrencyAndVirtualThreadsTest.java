@@ -193,6 +193,34 @@ class SummerConcurrencyAndVirtualThreadsTest {
                     ? "INVALID:" + bindingResult.getErrors().get(0).getMessage()
                     : "VALID:" + model.getValue();
         }
+
+        @PostMapping("/same-session-login")
+        public String sameSessionLogin(@RequestParam("user") String user) {
+            this.principal.setUser(new SimpleUser(user));
+            return "logged:" + user;
+        }
+
+        @GetMapping("/same-session-slow")
+        public String sameSessionSlow() throws InterruptedException {
+            final String seen = this.principal.isUserPresent() ? this.principal.getUser().getUsername() : "none";
+            Thread.sleep(350);
+            return "slow-saw:" + seen;
+        }
+
+        @PostMapping("/same-session-mutate")
+        public String sameSessionMutate(@RequestParam("user") String newUser,
+                                        com.cyecize.summer.common.models.RedirectAttributes redirectAttributes) {
+            this.principal.setUser(new SimpleUser(newUser));
+            redirectAttributes.addAttribute("flashMsg", "preserved");
+            return "mutated:" + newUser;
+        }
+
+        @GetMapping("/same-session-check")
+        public String sameSessionCheck() {
+            final String user = this.principal.isUserPresent() ? this.principal.getUser().getUsername() : "none";
+            final Object flash = this.modelProxy.getAttribute("flashMsg");
+            return "user=" + user + "|flash=" + flash;
+        }
     }
 
     @Test
@@ -311,6 +339,35 @@ class SummerConcurrencyAndVirtualThreadsTest {
                     assertEquals("INVALID:too-large", res);
                 }
             }
+
+            // 5. Same-session concurrent race: slow GET must NOT clobber concurrent Principal update or flash RedirectAttributes!
+            HttpClient sameSessionClient = HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                    .build();
+            assertEquals("logged:oldUser", sameSessionClient.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/same-session-login?user=oldUser"))
+                            .POST(HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString()).body());
+
+            CompletableFuture<HttpResponse<String>> sameSessionSlow = sameSessionClient.sendAsync(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/same-session-slow")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            Thread.sleep(60);
+            assertEquals("mutated:promotedAdmin", sameSessionClient.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/same-session-mutate?user=promotedAdmin"))
+                            .POST(HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString()).body());
+            assertEquals("slow-saw:oldUser", sameSessionSlow.get(5, TimeUnit.SECONDS).body());
+
+            // Slow GET finished AFTER mutate; promotedAdmin and flashMsg MUST survive intact!
+            assertEquals("user=promotedAdmin|flash=preserved", sameSessionClient.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/same-session-check")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString()).body());
+            // Flash attribute is consumed once
+            assertEquals("user=promotedAdmin|flash=null", sameSessionClient.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/same-session-check")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString()).body());
         } finally {
             server.stop();
         }

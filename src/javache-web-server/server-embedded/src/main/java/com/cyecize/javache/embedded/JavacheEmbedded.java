@@ -111,7 +111,7 @@ public class JavacheEmbedded {
         return new EmbeddedServer(bootstrap.server, bootstrap.dependencyContainer, serverThread, shutdownHook);
     }
 
-    private static BootstrapResult bootstrap(Integer port, Map<String, Object> config, Class<?> mainClass) {
+    private static synchronized BootstrapResult bootstrap(Integer port, Map<String, Object> config, Class<?> mainClass) {
         final MagicConfiguration magicConfiguration = new MagicConfiguration()
                 .scanning()
                 .addCustomServiceAnnotation(JavacheEmbeddedComponent.class)

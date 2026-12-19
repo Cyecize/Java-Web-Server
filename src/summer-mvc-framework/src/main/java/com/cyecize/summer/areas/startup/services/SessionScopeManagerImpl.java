@@ -33,10 +33,20 @@ public class SessionScopeManagerImpl implements SessionScopeManager {
 
     @Override
     public Object getSessionScopedInstance(ServiceDetails serviceDetails, HttpSoletRequest request) {
+        return this.getSessionScopedInstance(serviceDetails, request, null);
+    }
+
+    @Override
+    public Object getSessionScopedInstance(ServiceDetails serviceDetails,
+                                           HttpSoletRequest request,
+                                           java.util.function.Supplier<Object> objectFactory) {
         final SessionScopeFactory<?> factory = this.scopeFactoryByServiceDetails.computeIfAbsent(
                 serviceDetails,
                 this::resolveSessionFactory
         );
+        if (factory == this.defaultSessionFactory && objectFactory != null) {
+            return this.defaultSessionFactory.getInstance(serviceDetails, request, this.dependencyContainer, objectFactory);
+        }
         return factory.getInstance(serviceDetails, request, this.dependencyContainer);
     }
 

@@ -131,7 +131,29 @@ public class HttpRequestImpl implements HttpRequest {
 
     @Override
     public boolean isResource() {
-        return this.getRequestURL() != null && this.getRequestURL().contains(".");
+        final String url = this.getRequestURL();
+        if (url == null || url.isEmpty()) {
+            return false;
+        }
+        final int lastSlash = url.lastIndexOf('/');
+        final String lastSegment = lastSlash >= 0 ? url.substring(lastSlash + 1) : url;
+        final int lastDot = lastSegment.lastIndexOf('.');
+        if (lastDot <= 0 || lastDot >= lastSegment.length() - 1) {
+            return false;
+        }
+        // Only treat as static resource extension if suffix has letters (not numeric versions like v1.0)
+        final String ext = lastSegment.substring(lastDot + 1);
+        boolean hasLetter = false;
+        for (int i = 0; i < ext.length(); i++) {
+            final char c = ext.charAt(i);
+            if (!Character.isLetterOrDigit(c)) {
+                return false;
+            }
+            if (Character.isLetter(c)) {
+                hasLetter = true;
+            }
+        }
+        return hasLetter;
     }
 
     @Override

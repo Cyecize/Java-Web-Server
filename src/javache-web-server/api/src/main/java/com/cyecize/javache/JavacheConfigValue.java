@@ -159,5 +159,35 @@ public enum JavacheConfigValue {
     /**
      * Maximum number of concurrent active connections (Virtual Thread semaphore cap, default 512).
      */
-    MAX_CONCURRENT_CONNECTIONS
+    MAX_CONCURRENT_CONNECTIONS,
+
+    /**
+     * Enables Single-Page Application (Angular/React/Vue) fallback to {@code SPA_INDEX_FILE} on unmatched routes (default false).
+     */
+    SPA_ENABLED,
+
+    /**
+     * Index file path served for SPA fallback routes (default "/index.html").
+     */
+    SPA_INDEX_FILE,
+
+    /**
+     * Comma-separated URL prefixes excluded from SPA fallback so API/WebSocket 404s stay real 404s (default "/api,/ws").
+     */
+    SPA_EXCLUDE_PREFIXES,
+
+    /**
+     * Optional comma-separated external directories from which Toyote serves static resources (canonical-path confined).
+     */
+    STATIC_RESOURCE_DIRS,
+
+    /**
+     * Enables automatic serving of index.html for directory paths such as "/" (default true).
+     */
+    ENABLE_DIRECTORY_INDEX,
+
+    /**
+     * Enables gzip compression for compressible static resources when accepted by client (default true).
+     */
+    ENABLE_GZIP_COMPRESSION
 }

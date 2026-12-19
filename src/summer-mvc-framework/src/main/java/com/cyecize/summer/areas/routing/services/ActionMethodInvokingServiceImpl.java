@@ -69,6 +69,10 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
 
     private final ObjectMapper objectMapper;
 
+    private final boolean spaEnabled;
+
+    private final List<String> spaExcludePrefixes;
+
     public ActionMethodInvokingServiceImpl(DependencyContainer dependencyContainer, ObjectBindingService bindingService,
                                            ObjectValidationService validationService, DataAdapterStorageService dataAdapters,
                                            Map<String, Set<ActionMethod>> actionMethods) {
@@ -80,6 +84,10 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
         this.actionMethods = actionMethods;
         this.dataResolver = new PrimitiveTypeDataResolver();
         this.objectMapper = dependencyContainer.getService(ObjectMapper.class);
+
+        final Map<String, Object> serverParams = resolveServerConfigParams(dependencyContainer);
+        this.spaEnabled = Boolean.TRUE.equals(serverParams.get("SPA_ENABLED"));
+        this.spaExcludePrefixes = parsePrefixes(serverParams.get("SPA_EXCLUDE_PREFIXES"));
     }
 
     @Override
@@ -87,10 +95,64 @@ public class ActionMethodInvokingServiceImpl implements ActionMethodInvokingServ
         final ActionMethod actionMethod = this.findActionMethod(request);
 
         if (actionMethod == null && !request.isResource()) {
+            if (this.shouldPassThroughToSpaFallback(request)) {
+                return null;
+            }
             throw new HttpNotFoundException(request.getRequestURL());
         }
 
         return actionMethod;
+    }
+
+    private boolean shouldPassThroughToSpaFallback(HttpSoletRequest request) {
+        if (!this.spaEnabled) {
+            return false;
+        }
+        final String method = request.getMethod();
+        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+            return false;
+        }
+        final String url = request.getRelativeRequestURL();
+        if (url == null) {
+            return false;
+        }
+        for (String prefix : this.spaExcludePrefixes) {
+            if (url.equals(prefix) || url.startsWith(prefix + "/")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> resolveServerConfigParams(DependencyContainer container) {
+        try {
+            final com.cyecize.solet.SoletConfig cfg = container.getService(com.cyecize.solet.SoletConfig.class);
+            if (cfg == null) {
+                return Map.of();
+            }
+            final Object srvCfg = cfg.getAttribute(com.cyecize.solet.SoletConstants.SOLET_CONFIG_SERVER_CONFIG_SERVICE_KEY);
+            if (srvCfg == null) {
+                return Map.of();
+            }
+            final java.lang.reflect.Method m = srvCfg.getClass().getMethod("getConfigParams");
+            final Map<String, Object> params = (Map<String, Object>) m.invoke(srvCfg);
+            return params != null ? params : Map.of();
+        } catch (Exception ignored) {
+            return Map.of();
+        }
+    }
+
+    private static List<String> parsePrefixes(Object raw) {
+        final String s = raw != null ? raw.toString() : "/api,/ws";
+        final List<String> out = new ArrayList<>();
+        for (String token : s.split(",")) {
+            final String t = token.trim();
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return out;
     }
 
     @Override

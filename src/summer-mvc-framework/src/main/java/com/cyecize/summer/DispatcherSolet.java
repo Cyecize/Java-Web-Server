@@ -2,6 +2,8 @@ package com.cyecize.summer;
 
 import com.cyecize.ioc.config.MagicConfiguration;
 import com.cyecize.ioc.models.ServiceDetails;
+import com.cyecize.javache.api.ResourceAccessGuard;
+import com.cyecize.javache.api.ResourceAccessGuardRegistry;
 import com.cyecize.solet.HttpSolet;
 import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.solet.HttpSoletResponse;
@@ -15,6 +17,8 @@ import com.cyecize.summer.areas.routing.services.ActionMethodResultHandlerImpl;
 import com.cyecize.summer.areas.routing.services.InterceptorInvokerServiceImpl;
 import com.cyecize.summer.areas.routing.services.RequestProcessor;
 import com.cyecize.summer.areas.routing.services.RequestProcessorImpl;
+import com.cyecize.summer.areas.security.SummerResourceAccessGuard;
+import com.cyecize.summer.areas.security.models.SecurityConfig;
 import com.cyecize.summer.areas.startup.models.SummerAppContext;
 import com.cyecize.summer.areas.startup.resolvers.ConfigurationDependencyResolver;
 import com.cyecize.summer.areas.startup.resolvers.SoletLoggerDependencyResolver;
@@ -48,6 +52,8 @@ public abstract class DispatcherSolet implements HttpSolet {
 
     protected DependencyContainer dependencyContainer;
 
+    private ResourceAccessGuard registeredResourceGuard;
+
     protected DispatcherSolet() {
     }
 
@@ -77,6 +83,10 @@ public abstract class DispatcherSolet implements HttpSolet {
 
     @Override
     public void destroy() {
+        if (this.registeredResourceGuard != null) {
+            ResourceAccessGuardRegistry.unregister(this.registeredResourceGuard);
+            this.registeredResourceGuard = null;
+        }
         if (this.dependencyContainer != null) {
             this.dependencyContainer.close();
         }
@@ -110,8 +120,17 @@ public abstract class DispatcherSolet implements HttpSolet {
         this.dependencyContainer.update(SoletConfig.class, soletConfig);
 
         this.initRequestProcessor(summerAppContext.getActionsByMethod());
+        this.registerResourceAccessGuard();
 
         this.onApplicationLoaded();
+    }
+
+    private void registerResourceAccessGuard() {
+        final SecurityConfig securityConfig = this.dependencyContainer.getService(SecurityConfig.class);
+        if (securityConfig != null) {
+            this.registeredResourceGuard = new SummerResourceAccessGuard(this.soletConfig, securityConfig);
+            ResourceAccessGuardRegistry.register(this.registeredResourceGuard);
+        }
     }
 
     private void initRequestProcessor(Map<String, Set<ActionMethod>> actionMethods) {

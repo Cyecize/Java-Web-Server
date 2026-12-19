@@ -9,6 +9,7 @@ import com.cyecize.summer.areas.routing.models.ActionInvokeResult;
 import com.cyecize.summer.areas.startup.services.DependencyContainer;
 import com.cyecize.summer.areas.template.exceptions.EmptyViewException;
 import com.cyecize.summer.areas.template.services.TemplateRenderingService;
+import com.cyecize.summer.common.models.FileResponse;
 import com.cyecize.summer.common.models.JsonResponse;
 import com.cyecize.summer.common.models.Model;
 import com.cyecize.summer.common.models.ModelAndView;
@@ -67,7 +68,9 @@ public class ActionMethodResultHandlerImpl implements ActionMethodResultHandler 
         }
 
         try {
-            if (methodInvokeResult instanceof ResponseEntity<?> responseEntity) {
+            if (methodInvokeResult instanceof FileResponse fileResponse) {
+                FileResponseWriter.write(fileResponse, this.dependencyContainer.getService(HttpSoletRequest.class), response);
+            } else if (methodInvokeResult instanceof ResponseEntity<?> responseEntity) {
                 this.handleResponseEntity(responseEntity, result, response);
             } else if (methodInvokeResult instanceof JsonResponse jsonResponse) {
                 this.handleJsonResponse(jsonResponse, response);
@@ -94,7 +97,7 @@ public class ActionMethodResultHandlerImpl implements ActionMethodResultHandler 
     }
 
     private void handleResponseEntity(ResponseEntity<?> entity, ActionInvokeResult result, HttpSoletResponse response)
-            throws EmptyViewException, ViewNotFoundException {
+            throws Exception {
         response.setStatusCode(entity.getStatus());
         for (Map.Entry<String, String> header : entity.getHeaders().entrySet()) {
             response.addHeader(header.getKey(), header.getValue());
@@ -106,7 +109,9 @@ public class ActionMethodResultHandlerImpl implements ActionMethodResultHandler 
             return;
         }
 
-        if (body instanceof byte[] rawBytes) {
+        if (body instanceof FileResponse fileResponse) {
+            FileResponseWriter.write(fileResponse, this.dependencyContainer.getService(HttpSoletRequest.class), response);
+        } else if (body instanceof byte[] rawBytes) {
             response.setContent(rawBytes);
         } else if (body instanceof String str) {
             if (!entity.getHeaders().containsKey(CONTENT_TYPE_HEADER)) {

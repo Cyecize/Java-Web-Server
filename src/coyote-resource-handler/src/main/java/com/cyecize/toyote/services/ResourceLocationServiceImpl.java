@@ -25,25 +25,43 @@ public class ResourceLocationServiceImpl implements ResourceLocationService {
 
     private final List<String> appNames;
 
+    private final List<String> extraStaticDirs;
+
     private String pathToAssetsRootFormat;
 
     private String pathToWebappsRootFormat;
+
+    private boolean directoryIndexEnabled = true;
 
     @Autowired
     public ResourceLocationServiceImpl(AppNameCollectService appNameCollectService, JavacheConfigService configService) {
         this.configService = configService;
         this.appNameCollectService = appNameCollectService;
         this.appNames = new ArrayList<>();
+        this.extraStaticDirs = new ArrayList<>();
     }
 
     @PostConstruct
     public void init() {
         this.appNames.addAll(this.appNameCollectService.getApplicationNames());
         this.initDirectories();
+        final Object dirIdx = this.configService.getConfigParam(JavacheConfigValue.ENABLE_DIRECTORY_INDEX);
+        this.directoryIndexEnabled = dirIdx == null || Boolean.TRUE.equals(dirIdx);
+
+        final String staticDirsCfg = this.configService.getConfigParamString(JavacheConfigValue.STATIC_RESOURCE_DIRS);
+        if (staticDirsCfg != null && !staticDirsCfg.isBlank()) {
+            for (String dir : staticDirsCfg.split(",")) {
+                final String trimmed = dir.trim();
+                if (!trimmed.isEmpty()) {
+                    this.extraStaticDirs.add(trimmed);
+                }
+            }
+        }
     }
 
     /**
-     * Looks for a resource in the webapps or assets directory with strict canonical-path confinement.
+     * Looks for a resource in the webapps, assets, or configured {@code STATIC_RESOURCE_DIRS}
+     * with strict canonical-path confinement. Supports optional {@code index.html} directory resolution.
      */
     @Override
     public File locateResource(String requestURL) throws ResourceNotFoundException {
@@ -53,16 +71,9 @@ public class ResourceLocationServiceImpl implements ResourceLocationService {
 
         final String currentRequestAppName = this.getAppNameForRequest(requestURL);
         final String relativeUrl = this.stripLeadingAppPrefix(requestURL, currentRequestAppName);
-
         final String appSegment = PathUtils.trimAllSlashes(currentRequestAppName);
-        final String webappsRoot = String.format(this.pathToWebappsRootFormat, appSegment);
-        final String assetsRoot = String.format(this.pathToAssetsRootFormat, appSegment);
 
-        File file = this.resolveConfinedFile(webappsRoot, relativeUrl);
-        if (file == null) {
-            file = this.resolveConfinedFile(assetsRoot, relativeUrl);
-        }
-
+        final File file = this.searchRoots(appSegment, relativeUrl, this.directoryIndexEnabled);
         if (file != null) {
             return file;
         }
@@ -70,7 +81,41 @@ public class ResourceLocationServiceImpl implements ResourceLocationService {
         throw new ResourceNotFoundException(String.format(RESOURCE_NOT_FOUND_FORMAT, requestURL));
     }
 
-    private File resolveConfinedFile(String rootDirPath, String relativeUrl) {
+    @Override
+    public File locateSpaIndex(String requestURL, String spaIndexFile) {
+        if (spaIndexFile == null || spaIndexFile.isBlank() || spaIndexFile.contains("\0")) {
+            return null;
+        }
+        final String currentRequestAppName = this.getAppNameForRequest(requestURL != null ? requestURL : "/");
+        final String appSegment = PathUtils.trimAllSlashes(currentRequestAppName);
+        return this.searchRoots(appSegment, spaIndexFile, false);
+    }
+
+    private File searchRoots(String appSegment, String relativeUrl, boolean allowDirectoryIndex) {
+        final String webappsRoot = String.format(this.pathToWebappsRootFormat, appSegment);
+        final String assetsRoot = String.format(this.pathToAssetsRootFormat, appSegment);
+
+        File file = this.resolveConfinedFile(webappsRoot, relativeUrl, allowDirectoryIndex);
+        if (file != null) {
+            return file;
+        }
+
+        file = this.resolveConfinedFile(assetsRoot, relativeUrl, allowDirectoryIndex);
+        if (file != null) {
+            return file;
+        }
+
+        for (String extraRoot : this.extraStaticDirs) {
+            file = this.resolveConfinedFile(extraRoot, relativeUrl, allowDirectoryIndex);
+            if (file != null) {
+                return file;
+            }
+        }
+
+        return null;
+    }
+
+    private File resolveConfinedFile(String rootDirPath, String relativeUrl, boolean allowDirectoryIndex) {
         try {
             final File rootDir = new File(rootDirPath);
             if (!rootDir.exists() || !rootDir.isDirectory()) {
@@ -79,10 +124,28 @@ public class ResourceLocationServiceImpl implements ResourceLocationService {
             final Path canonicalRoot = rootDir.getCanonicalFile().toPath();
             final String normalizedRel = relativeUrl.replace('\\', '/');
             final String trimmed = PathUtils.trimAllSlashes(normalizedRel);
+
+            final Path candidate;
             if (trimmed.isEmpty()) {
-                return null;
+                if (!allowDirectoryIndex) {
+                    return null;
+                }
+                candidate = new File(canonicalRoot.toFile(), "index.html").getCanonicalFile().toPath();
+            } else {
+                final Path rawCandidate = new File(canonicalRoot.toFile(), trimmed).getCanonicalFile().toPath();
+                if (!rawCandidate.startsWith(canonicalRoot)) {
+                    return null;
+                }
+                if (rawCandidate.toFile().isDirectory()) {
+                    if (!allowDirectoryIndex) {
+                        return null;
+                    }
+                    candidate = new File(rawCandidate.toFile(), "index.html").getCanonicalFile().toPath();
+                } else {
+                    candidate = rawCandidate;
+                }
             }
-            final Path candidate = new File(canonicalRoot.toFile(), trimmed).getCanonicalFile().toPath();
+
             if (!candidate.startsWith(canonicalRoot) || candidate.equals(canonicalRoot)) {
                 return null;
             }

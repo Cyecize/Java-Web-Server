@@ -21,6 +21,10 @@
         </dependency>
         <dependency>
             <groupId>com.cyecize</groupId>
+            <artifactId>javache-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
             <artifactId>ioc</artifactId>
         </dependency>
         <dependency>

@@ -177,6 +177,12 @@ public class JavacheConfigServiceImpl implements JavacheConfigService {
         this.configParameters.put(JavacheConfigValue.KEEP_ALIVE_TIMEOUT_MS.name(), 15000);
         this.configParameters.put(JavacheConfigValue.KEEP_ALIVE_MAX_REQUESTS.name(), 100);
         this.configParameters.put(JavacheConfigValue.MAX_CONCURRENT_CONNECTIONS.name(), 512);
+        this.configParameters.put(JavacheConfigValue.SPA_ENABLED.name(), false);
+        this.configParameters.put(JavacheConfigValue.SPA_INDEX_FILE.name(), "/index.html");
+        this.configParameters.put(JavacheConfigValue.SPA_EXCLUDE_PREFIXES.name(), "/api,/ws");
+        this.configParameters.put(JavacheConfigValue.STATIC_RESOURCE_DIRS.name(), "");
+        this.configParameters.put(JavacheConfigValue.ENABLE_DIRECTORY_INDEX.name(), true);
+        this.configParameters.put(JavacheConfigValue.ENABLE_GZIP_COMPRESSION.name(), true);
     }
 
     /**

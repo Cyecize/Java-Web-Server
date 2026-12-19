@@ -32,16 +32,18 @@ public class Principal {
     }
 
     public boolean hasAuthority(String authority) {
-        if (!this.isUserPresent()) {
+        if (!this.isUserPresent() || authority == null || this.getUser().getAuthorities() == null) {
             return false;
         }
 
         return this.getUser().getAuthorities()
                 .stream()
-                .anyMatch(a -> a.getAuthority().equals(authority));
+                .anyMatch(a -> a != null && authority.equals(a.getAuthority()));
     }
 
     public Collection<GrantedAuthority> getAuthorities() {
-        return this.isUserPresent() ? this.getUser().getAuthorities() : new ArrayList<>();
+        return this.isUserPresent() && this.getUser().getAuthorities() != null
+                ? this.getUser().getAuthorities()
+                : new ArrayList<>();
     }
 }

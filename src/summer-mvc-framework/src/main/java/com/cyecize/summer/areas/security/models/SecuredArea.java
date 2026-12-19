@@ -25,7 +25,13 @@ public class SecuredArea {
         if (route == null) {
             throw new IllegalArgumentException("Route is null!");
         }
-        this.route = Pattern.compile(REGEX_START + Pattern.quote(route) + REGEX_MATCH_ALL);
+        final String cleanRoute = route.endsWith("/") && route.length() > 1
+                ? route.substring(0, route.length() - 1)
+                : route;
+        // Match exact path or sub-path boundary (/admin or /admin/...), case-insensitively to protect
+        // case-insensitive filesystems and prevent /admin from over-matching /administration.
+        final String suffix = "/".equals(cleanRoute) ? ".*" : "(/.*)?";
+        this.route = Pattern.compile(REGEX_START + Pattern.quote(cleanRoute) + suffix + "$", Pattern.CASE_INSENSITIVE);
     }
 
     public String getAuthority() {

@@ -70,24 +70,39 @@ public class SecurityInterceptor implements InterceptorAdapter {
      * If the user is logged in, check if the required role is present and call error handler not present.
      */
     private boolean handleSecuredAreas(HttpSoletRequest request, HttpSoletResponse response) {
-        final SecuredArea securedArea = this.securityConfig.getSecuredAreas().stream()
-                .filter(sa -> sa.getRoute().matcher(request.getRelativeRequestURL()).find())
-                .findFirst().orElse(null);
+        final String normalizedUrl = normalizePath(request.getRelativeRequestURL());
+        final java.util.List<SecuredArea> matchingAreas = this.securityConfig.getSecuredAreas().stream()
+                .filter(sa -> sa.getRoute().matcher(normalizedUrl).matches())
+                .toList();
 
-        if (securedArea == null) {
+        if (matchingAreas.isEmpty()) {
             return true;
         }
 
-        if (!principal.isUserPresent()) {
+        if (!this.principal.isUserPresent()) {
             this.securityConfig.getNotLoggedInHandler().handle(request, response, this.securityConfig);
             return false;
         }
 
-        if (!this.principal.hasAuthority(securedArea.getAuthority())) {
-            this.securityConfig.getNotPrivilegedHandler().handle(request, response, this.securityConfig);
+        for (SecuredArea securedArea : matchingAreas) {
+            if (!this.principal.hasAuthority(securedArea.getAuthority())) {
+                this.securityConfig.getNotPrivilegedHandler().handle(request, response, this.securityConfig);
+                return false;
+            }
         }
 
         return true;
+    }
+
+    private static String normalizePath(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) {
+            return "/";
+        }
+        String normalized = rawPath.replace('\\', '/').replaceAll("/{2,}", "/");
+        if (!normalized.startsWith("/")) {
+            normalized = "/" + normalized;
+        }
+        return normalized;
     }
 
     /**
@@ -98,7 +113,9 @@ public class SecurityInterceptor implements InterceptorAdapter {
      */
     private boolean handleAnnotation(PreAuthorize annotation, HttpSoletRequest request, HttpSoletResponse response) {
         if (this.securityConfig == null) throw new NoSecurityConfigurationException(NO_SECURITY_CONFIG_MSG);
-        if (annotation.value() == AuthorizationType.ANY) return true;
+        if (annotation.value() == AuthorizationType.ANY && annotation.role().isEmpty()) {
+            return true;
+        }
 
         if (annotation.value() == AuthorizationType.LOGGED_IN && !this.principal.isUserPresent()) {
             this.securityConfig.getNotLoggedInHandler().handle(request, response, this.securityConfig);

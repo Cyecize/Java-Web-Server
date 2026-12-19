@@ -28,4 +28,8 @@ public class RequestHandlerSharedData {
 
         return true;
     }
+
+    public void putObject(String key, Object object) {
+        this.storage.put(key, object);
+    }
 }

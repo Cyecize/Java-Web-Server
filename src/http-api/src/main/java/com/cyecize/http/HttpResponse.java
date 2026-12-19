@@ -1,5 +1,6 @@
 package com.cyecize.http;
 
+import java.util.Collections;
 import java.util.Map;
 
 public interface HttpResponse {
@@ -25,4 +26,13 @@ public interface HttpResponse {
     byte[] getBytes();
 
     Map<String, String> getHeaders();
+
+    default String getHeader(String headerName) {
+        final Map<String, String> headers = this.getHeaders();
+        return headers != null ? headers.get(headerName) : null;
+    }
+
+    default Map<String, HttpCookie> getCookies() {
+        return Collections.emptyMap();
+    }
 }

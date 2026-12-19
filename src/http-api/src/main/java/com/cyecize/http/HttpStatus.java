@@ -35,9 +35,15 @@ public enum HttpStatus {
 
     NOT_ACCEPTABLE(406, "Not Acceptable"),
 
+    REQUEST_TIMEOUT(408, "Request Timeout"),
+
     CONFLICT(409, "Conflict"),
 
+    LENGTH_REQUIRED(411, "Length Required"),
+
     PAYLOAD_TOO_LARGE(413, "Payload Too Large"),
+
+    URI_TOO_LONG(414, "URI Too Long"),
 
     UNSUPPORTED_MEDIA_TYPE(415, "Unsupported Media Type"),
 
@@ -45,13 +51,17 @@ public enum HttpStatus {
 
     TOO_MANY_REQUESTS(429, "Too Many Requests"),
 
+    REQUEST_HEADER_FIELDS_TOO_LARGE(431, "Request Header Fields Too Large"),
+
     INTERNAL_SERVER_ERROR(500, "Internal Server Error"),
 
     NOT_IMPLEMENTED(501, "Not Implemented"),
 
     BAD_GATEWAY(502, "Bad Gateway"),
 
-    SERVICE_UNAVAILABLE(503, "Service Unavailable");
+    SERVICE_UNAVAILABLE(503, "Service Unavailable"),
+
+    HTTP_VERSION_NOT_SUPPORTED(505, "HTTP Version Not Supported");
 
     private final int statusCode;
 

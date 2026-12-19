@@ -32,27 +32,34 @@ public class FormDataParserMultipartImpl implements FormDataParser {
     public FormDataParserMultipartImpl(LoggingService loggingService,
                                        JavacheConfigService configService) {
         this.loggingService = loggingService;
-        this.showRequestLog = configService.getConfigParam(JavacheConfigValue.SHOW_REQUEST_LOG, boolean.class);
+        final Object logParam = configService != null ? configService.getConfigParam(JavacheConfigValue.SHOW_REQUEST_LOG) : null;
+        this.showRequestLog = Boolean.TRUE.equals(logParam);
     }
 
     @Override
     public void parseBodyParams(InputStream inputStream, HttpRequest request) throws CannotParseRequestException {
         try {
             this.parseMultipartBody(inputStream, request);
+        } catch (CannotParseRequestException ex) {
+            throw ex;
         } catch (IOException e) {
             throw new CannotParseRequestException(e.getMessage(), e);
         }
     }
 
     private void parseMultipartBody(InputStream inputStream, HttpRequest request) throws IOException {
-        final int contentLength = request.getContentLength();
-        if (contentLength <= 0) {
+        final long contentLength = request.getContentLengthLong();
+        if (contentLength == 0L) {
             return;
         }
 
+        final int lengthHint = (contentLength > 0L && contentLength <= Integer.MAX_VALUE)
+                ? (int) contentLength
+                : -1;
+
         final MultipartContext context = new MultipartContext(
                 request.getContentType(),
-                contentLength,
+                lengthHint,
                 StandardCharsets.UTF_8.name()
         );
 
@@ -60,16 +67,23 @@ public class FormDataParserMultipartImpl implements FormDataParser {
                 new MultipartParserListener(this::errorCallback, multipartEntry -> this.successCallback(multipartEntry, request))
         )) {
             final byte[] buffer = new byte[8192];
-            int leftToRead = contentLength;
 
-            while (leftToRead > 0) {
-                final int toRead = Math.min(buffer.length, leftToRead);
-                final int bytesRead = inputStream.read(buffer, 0, toRead);
-                if (bytesRead == -1) {
-                    throw new CannotParseRequestException("Unexpected EOF while reading multipart body.");
+            if (contentLength < 0L) {
+                int bytesRead;
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    parser.write(buffer, 0, bytesRead);
                 }
-                parser.write(buffer, 0, bytesRead);
-                leftToRead -= bytesRead;
+            } else {
+                long leftToRead = contentLength;
+                while (leftToRead > 0) {
+                    final int toRead = (int) Math.min(buffer.length, leftToRead);
+                    final int bytesRead = inputStream.read(buffer, 0, toRead);
+                    if (bytesRead == -1) {
+                        throw new CannotParseRequestException("Unexpected EOF while reading multipart body.");
+                    }
+                    parser.write(buffer, 0, bytesRead);
+                    leftToRead -= bytesRead;
+                }
             }
         }
     }
@@ -84,7 +98,6 @@ public class FormDataParserMultipartImpl implements FormDataParser {
             final String fileName = contentDispositionData.get(MultipartConstants.NIO_FILE_PARAM_NAME);
             final String fieldName = contentDispositionData.get(MultipartConstants.NIO_FIELD_PARAM_NAME);
 
-            // Detect files by presence of filename parameter (fallback to non-null contentType)
             if (fileName == null && multipartEntry.getContentType() == null) {
                 try (InputStream is = multipartEntry.getInputStream()) {
                     final String fieldVal = new String(is.readAllBytes(), StandardCharsets.UTF_8);
@@ -93,7 +106,6 @@ public class FormDataParserMultipartImpl implements FormDataParser {
                     }
                 }
             } else {
-                // Read part content cleanly before parser closes its underlying stream storage
                 final byte[] fileBytes;
                 try (InputStream is = multipartEntry.getInputStream()) {
                     fileBytes = is.readAllBytes();

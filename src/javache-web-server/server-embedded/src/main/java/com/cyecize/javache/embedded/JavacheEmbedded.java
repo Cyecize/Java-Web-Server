@@ -58,10 +58,12 @@ public class JavacheEmbedded {
                     new ArrayList<>(), null, null
             );
 
+            final JavacheConfigService configService = dependencyContainer.getService(JavacheConfigService.class);
             final Server server = new ServerImpl(
-                    dependencyContainer.getService(JavacheConfigService.class).getConfigParam(JavacheConfigValue.SERVER_PORT, int.class),
+                    configService.getConfigParam(JavacheConfigValue.SERVER_PORT, int.class),
                     dependencyContainer.getService(LoggingService.class),
-                    dependencyContainer.getService(RequestHandlerLoadingService.class)
+                    dependencyContainer.getService(RequestHandlerLoadingService.class),
+                    configService
             );
 
             if (onServerLoadedEvent != null) {

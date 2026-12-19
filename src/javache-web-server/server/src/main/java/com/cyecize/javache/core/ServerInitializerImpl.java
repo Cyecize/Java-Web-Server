@@ -58,7 +58,8 @@ public class ServerInitializerImpl implements ServerInitializer {
         final Server server = new ServerImpl(
                 this.configService.getConfigParam(JavacheConfigValue.SERVER_PORT, int.class),
                 this.loggingService,
-                this.requestHandlerLoadingService
+                this.requestHandlerLoadingService,
+                this.configService
         );
 
         try {

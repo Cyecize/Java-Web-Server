@@ -120,4 +120,44 @@ public enum JavacheConfigValue {
      * Format - media/type1, media/type2 @ header-value & media/type3 @ header-value
      */
     RESOURCE_CACHING_EXPRESSION,
+
+    /**
+     * Maximum allowed length of the HTTP request line in bytes (default 8192).
+     */
+    MAX_REQUEST_LINE_BYTES,
+
+    /**
+     * Maximum total size of HTTP request headers in bytes (default 16384).
+     */
+    MAX_HEADER_BYTES,
+
+    /**
+     * Maximum number of HTTP request headers allowed per request (default 100).
+     */
+    MAX_HEADER_COUNT,
+
+    /**
+     * Maximum time in milliseconds allowed to finish reading the request line and headers (Slowloris defense, default 10000).
+     */
+    HEADER_READ_TIMEOUT_MS,
+
+    /**
+     * Enables HTTP/1.1 persistent connections (Keep-Alive), defaults to true.
+     */
+    KEEP_ALIVE_ENABLED,
+
+    /**
+     * Idle timeout in milliseconds waiting for the next request on a Keep-Alive connection (default 15000).
+     */
+    KEEP_ALIVE_TIMEOUT_MS,
+
+    /**
+     * Maximum number of HTTP requests served over a single Keep-Alive TCP connection (default 100).
+     */
+    KEEP_ALIVE_MAX_REQUESTS,
+
+    /**
+     * Maximum number of concurrent active connections (Virtual Thread semaphore cap, default 512).
+     */
+    MAX_CONCURRENT_CONNECTIONS
 }

@@ -1,5 +1,6 @@
 package com.cyecize.toyote.services;
 
+import com.cyecize.http.Http1ResponseWriter;
 import com.cyecize.http.HttpResponse;
 import com.cyecize.http.HttpStatus;
 import com.cyecize.ioc.annotations.Autowired;
@@ -64,7 +65,7 @@ public class ErrorHandlingServiceImpl implements ErrorHandlingService {
 
         response.addHeader("Content-Length", String.valueOf(body.length));
         response.setContent(body);
-        outputStream.write(response.getBytes());
+        Http1ResponseWriter.INSTANCE.writeResponse(null, response, outputStream);
         return true;
     }
 }

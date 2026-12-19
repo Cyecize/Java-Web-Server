@@ -31,7 +31,17 @@ public class HttpSoletRequestImpl implements HttpSoletRequest {
 
     @Override
     public String getRelativeRequestURL() {
-        return this.request.getRequestURL().replaceFirst(this.contextPath, "");
+        final String url = this.request.getRequestURL();
+        if (url == null) {
+            return "";
+        }
+        if (this.contextPath == null || this.contextPath.isEmpty()) {
+            return url;
+        }
+        if (url.startsWith(this.contextPath)) {
+            return url.substring(this.contextPath.length());
+        }
+        return url;
     }
 
     @Override
@@ -50,6 +60,26 @@ public class HttpSoletRequestImpl implements HttpSoletRequest {
     }
 
     @Override
+    public void setContentLengthLong(long contentLength) {
+        this.request.setContentLengthLong(contentLength);
+    }
+
+    @Override
+    public void setProtocol(String protocol) {
+        this.request.setProtocol(protocol);
+    }
+
+    @Override
+    public void setRawRequestTarget(String rawRequestTarget) {
+        this.request.setRawRequestTarget(rawRequestTarget);
+    }
+
+    @Override
+    public void setRawBodyBytes(byte[] rawBodyBytes) {
+        this.request.setRawBodyBytes(rawBodyBytes);
+    }
+
+    @Override
     public void setRemoteAddress(String address) {
         this.request.setRemoteAddress(address);
     }
@@ -62,6 +92,11 @@ public class HttpSoletRequestImpl implements HttpSoletRequest {
     @Override
     public void addHeader(String header, String value) {
         this.request.addHeader(header, value);
+    }
+
+    @Override
+    public void appendHeader(String header, String value) {
+        this.request.appendHeader(header, value);
     }
 
     @Override
@@ -82,6 +117,31 @@ public class HttpSoletRequestImpl implements HttpSoletRequest {
     @Override
     public int getContentLength() {
         return this.request.getContentLength();
+    }
+
+    @Override
+    public long getContentLengthLong() {
+        return this.request.getContentLengthLong();
+    }
+
+    @Override
+    public String getProtocol() {
+        return this.request.getProtocol();
+    }
+
+    @Override
+    public String getRawRequestTarget() {
+        return this.request.getRawRequestTarget();
+    }
+
+    @Override
+    public byte[] getRawBodyBytes() {
+        return this.request.getRawBodyBytes();
+    }
+
+    @Override
+    public boolean isKeepAlive() {
+        return this.request.isKeepAlive();
     }
 
     @Override
@@ -132,6 +192,11 @@ public class HttpSoletRequestImpl implements HttpSoletRequest {
     @Override
     public String getHeader(String headerName) {
         return this.request.getHeader(headerName);
+    }
+
+    @Override
+    public List<String> getHeaderValues(String headerName) {
+        return this.request.getHeaderValues(headerName);
     }
 
     @Override

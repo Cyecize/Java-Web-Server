@@ -1,6 +1,7 @@
 package com.cyecize.http;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,15 +13,23 @@ public class HttpRequestImpl implements HttpRequest {
 
     private String requestURL;
 
+    private String rawRequestTarget;
+
+    private String protocol = Constants.SERVER_HTTP_VERSION;
+
     private HttpSession session;
 
-    private int contentLength;
+    private long contentLength;
+
+    private byte[] rawBodyBytes = new byte[0];
 
     private String remoteAddress;
 
     private final List<MultipartFile> multipartFiles;
 
     private final Map<String, String> headers;
+
+    private final Map<String, List<String>> headerValues;
 
     private final Map<String, String> queryParameters;
 
@@ -33,6 +42,7 @@ public class HttpRequestImpl implements HttpRequest {
     public HttpRequestImpl() {
         this.multipartFiles = new ArrayList<>();
         this.headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        this.headerValues = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         this.queryParameters = new HashMap<>();
         this.bodyParameters = new HashMap<>();
         this.bodyParametersAsList = new HashMap<>();
@@ -50,8 +60,28 @@ public class HttpRequestImpl implements HttpRequest {
     }
 
     @Override
+    public void setRawRequestTarget(String rawRequestTarget) {
+        this.rawRequestTarget = rawRequestTarget;
+    }
+
+    @Override
+    public void setProtocol(String protocol) {
+        this.protocol = protocol != null ? protocol : Constants.SERVER_HTTP_VERSION;
+    }
+
+    @Override
     public void setContentLength(int contentLength) {
         this.contentLength = contentLength;
+    }
+
+    @Override
+    public void setContentLengthLong(long contentLength) {
+        this.contentLength = contentLength;
+    }
+
+    @Override
+    public void setRawBodyBytes(byte[] rawBodyBytes) {
+        this.rawBodyBytes = rawBodyBytes != null ? rawBodyBytes : new byte[0];
     }
 
     @Override
@@ -67,6 +97,20 @@ public class HttpRequestImpl implements HttpRequest {
     @Override
     public void addHeader(String header, String value) {
         this.headers.put(header, value);
+        final List<String> list = new ArrayList<>(1);
+        list.add(value);
+        this.headerValues.put(header, list);
+    }
+
+    @Override
+    public void appendHeader(String header, String value) {
+        this.headerValues.computeIfAbsent(header, k -> new ArrayList<>()).add(value);
+        if (this.headers.containsKey(header)) {
+            final String separator = "Cookie".equalsIgnoreCase(header) ? "; " : ", ";
+            this.headers.put(header, this.headers.get(header) + separator + value);
+        } else {
+            this.headers.put(header, value);
+        }
     }
 
     @Override
@@ -87,12 +131,32 @@ public class HttpRequestImpl implements HttpRequest {
 
     @Override
     public boolean isResource() {
-        return this.getRequestURL().contains(".");
+        return this.getRequestURL() != null && this.getRequestURL().contains(".");
     }
 
     @Override
     public int getContentLength() {
+        return (int) Math.min(this.contentLength, Integer.MAX_VALUE);
+    }
+
+    @Override
+    public long getContentLengthLong() {
         return this.contentLength;
+    }
+
+    @Override
+    public String getProtocol() {
+        return this.protocol;
+    }
+
+    @Override
+    public String getRawRequestTarget() {
+        return this.rawRequestTarget != null ? this.rawRequestTarget : this.requestURL;
+    }
+
+    @Override
+    public byte[] getRawBodyBytes() {
+        return this.rawBodyBytes;
     }
 
     @Override
@@ -149,6 +213,12 @@ public class HttpRequestImpl implements HttpRequest {
     @Override
     public String getHeader(String headerName) {
         return this.headers.get(headerName);
+    }
+
+    @Override
+    public List<String> getHeaderValues(String headerName) {
+        final List<String> values = this.headerValues.get(headerName);
+        return values != null ? Collections.unmodifiableList(values) : Collections.emptyList();
     }
 
     @Override

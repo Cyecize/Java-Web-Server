@@ -85,7 +85,8 @@ public class SoletDispatcher implements RequestHandler {
 
         final HttpSoletResponse response = new HttpSoletResponseImpl(
                 sharedData.getObject(SharedDataPropertyNames.HTTP_RESPONSE, HttpResponse.class),
-                outputStream
+                outputStream,
+                request
         );
 
         if (request.isResource() && !this.trackResources) {
@@ -95,6 +96,10 @@ public class SoletDispatcher implements RequestHandler {
         final HttpSolet solet = this.soletCandidateFinder.findSoletCandidate(request);
         this.sessionManagementService.initSessionIfExistent(request);
 
+        response.getOutputStream().addBeforeHeadersCommit(
+                () -> this.sessionManagementService.sendSessionIfExistent(request, response)
+        );
+
         if (solet == null || !this.runSolet(solet, request, response)) {
             return false;
         }
@@ -103,16 +108,13 @@ public class SoletDispatcher implements RequestHandler {
             response.setStatusCode(HttpStatus.OK);
         }
 
-        if (!response.getHeaders().containsKey(BroccolinaConstants.CONTENT_LENGTH_HEADER)
-                && response.getContent() != null
-                && response.getContent().length > 0) {
-            response.addHeader(BroccolinaConstants.CONTENT_LENGTH_HEADER, response.getContent().length + "");
+        response.getOutputStream().write();
+
+        if ("close".equalsIgnoreCase(response.getHeader("Connection"))) {
+            sharedData.putObject(SharedDataPropertyNames.CONNECTION_KEEP_ALIVE, Boolean.FALSE);
         }
 
-        this.sessionManagementService.sendSessionIfExistent(request, response);
         this.sessionManagementService.clearInvalidSessions();
-
-        response.getOutputStream().write();
 
         return true;
     }

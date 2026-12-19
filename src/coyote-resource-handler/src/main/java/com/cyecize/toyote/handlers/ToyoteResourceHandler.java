@@ -1,5 +1,6 @@
 package com.cyecize.toyote.handlers;
 
+import com.cyecize.http.Http1ResponseWriter;
 import com.cyecize.http.HttpRequest;
 import com.cyecize.http.HttpResponse;
 import com.cyecize.ioc.annotations.Autowired;
@@ -7,7 +8,6 @@ import com.cyecize.ioc.annotations.Service;
 import com.cyecize.javache.JavacheConfigValue;
 import com.cyecize.javache.api.RequestHandler;
 import com.cyecize.javache.api.RequestHandlerSharedData;
-
 import com.cyecize.javache.api.SharedDataPropertyNames;
 import com.cyecize.javache.services.JavacheConfigService;
 import com.cyecize.toyote.exceptions.ResourceNotFoundException;
@@ -55,14 +55,17 @@ public class ToyoteResourceHandler implements RequestHandler {
 
         try {
             final File resource = this.resourceLocationService.locateResource(request.getRequestURL());
+            final long fileLength = resource.length();
 
-            try (final FileInputStream fileInputStream = new FileInputStream(resource)) {
-                this.responsePopulationService.handleResourceFoundResponse(request, response, resource, fileInputStream.available());
+            this.responsePopulationService.handleResourceFoundResponse(request, response, resource, fileLength);
+            Http1ResponseWriter.INSTANCE.writeHeaders(request, response, outputStream);
 
-                outputStream.write(response.getBytes());
-                this.transferStream(fileInputStream, outputStream);
+            if (!Http1ResponseWriter.isHeadRequest(request)) {
+                try (final FileInputStream fileInputStream = new FileInputStream(resource)) {
+                    this.transferStream(fileInputStream, outputStream);
+                }
             }
-
+            outputStream.flush();
             return true;
         } catch (ResourceNotFoundException ignored) {
         }
@@ -70,20 +73,14 @@ public class ToyoteResourceHandler implements RequestHandler {
         return false;
     }
 
-    /**
-     * The order of this request handler is configurable by the user.
-     *
-     * @return order of the request handler.
-     */
     @Override
     public int order() {
         return this.configService.getConfigParam(JavacheConfigValue.TOYOTE_RESOURCE_HANDLER_ORDER, int.class);
     }
 
     private void transferStream(InputStream inputStream, OutputStream outputStream) throws IOException {
-        final byte[] buffer = new byte[2048];
+        final byte[] buffer = new byte[8192];
         int read;
-
         while ((read = inputStream.read(buffer)) != -1) {
             outputStream.write(buffer, 0, read);
         }

@@ -1,6 +1,7 @@
 package com.cyecize.solet;
 
 import com.cyecize.http.HttpCookie;
+import com.cyecize.http.HttpRequest;
 import com.cyecize.http.HttpResponse;
 import com.cyecize.http.HttpStatus;
 
@@ -15,8 +16,14 @@ public class HttpSoletResponseImpl implements HttpSoletResponse {
 
     public HttpSoletResponseImpl(HttpResponse response,
                                  OutputStream clientOutputStream) {
+        this(response, clientOutputStream, null);
+    }
+
+    public HttpSoletResponseImpl(HttpResponse response,
+                                 OutputStream clientOutputStream,
+                                 HttpRequest request) {
         this.response = response;
-        this.soletOutputStream = new SoletOutputStream(clientOutputStream, this);
+        this.soletOutputStream = new SoletOutputStream(clientOutputStream, this, request);
     }
 
     @Override
@@ -84,5 +91,15 @@ public class HttpSoletResponseImpl implements HttpSoletResponse {
     @Override
     public Map<String, String> getHeaders() {
         return this.response.getHeaders();
+    }
+
+    @Override
+    public String getHeader(String headerName) {
+        return this.response.getHeader(headerName);
+    }
+
+    @Override
+    public Map<String, HttpCookie> getCookies() {
+        return this.response.getCookies();
     }
 }

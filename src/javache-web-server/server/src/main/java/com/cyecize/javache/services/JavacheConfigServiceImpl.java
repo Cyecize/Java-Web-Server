@@ -53,8 +53,24 @@ public class JavacheConfigServiceImpl implements JavacheConfigService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public <T> T getConfigParam(String paramName, Class<T> type) {
-        return (T) this.configParameters.get(paramName);
+        final Object value = this.configParameters.get(paramName);
+        if (value == null || type == null) {
+            return (T) value;
+        }
+        if (type.isInstance(value)) {
+            return type.cast(value);
+        }
+        if (value instanceof Number num) {
+            if (type == long.class || type == Long.class) {
+                return (T) Long.valueOf(num.longValue());
+            }
+            if (type == int.class || type == Integer.class) {
+                return (T) Integer.valueOf(num.intValue());
+            }
+        }
+        return (T) value;
     }
 
     @Override
@@ -153,6 +169,14 @@ public class JavacheConfigServiceImpl implements JavacheConfigService {
         this.configParameters.put(JavacheConfigValue.BROCCOLINA_SOLET_DISPATCHER_ORDER.name(), 2);
         this.configParameters.put(JavacheConfigValue.ENABLE_RESOURCE_CACHING.name(), true);
         this.configParameters.put(JavacheConfigValue.RESOURCE_CACHING_EXPRESSION.name(), WebConstants.DEFAULT_CACHING_EXPRESSION);
+        this.configParameters.put(JavacheConfigValue.MAX_REQUEST_LINE_BYTES.name(), 8192);
+        this.configParameters.put(JavacheConfigValue.MAX_HEADER_BYTES.name(), 16384);
+        this.configParameters.put(JavacheConfigValue.MAX_HEADER_COUNT.name(), 100);
+        this.configParameters.put(JavacheConfigValue.HEADER_READ_TIMEOUT_MS.name(), 10000);
+        this.configParameters.put(JavacheConfigValue.KEEP_ALIVE_ENABLED.name(), true);
+        this.configParameters.put(JavacheConfigValue.KEEP_ALIVE_TIMEOUT_MS.name(), 15000);
+        this.configParameters.put(JavacheConfigValue.KEEP_ALIVE_MAX_REQUESTS.name(), 100);
+        this.configParameters.put(JavacheConfigValue.MAX_CONCURRENT_CONNECTIONS.name(), 512);
     }
 
     /**

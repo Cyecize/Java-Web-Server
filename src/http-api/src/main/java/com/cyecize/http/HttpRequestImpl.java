@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 public class HttpRequestImpl implements HttpRequest {
 
@@ -31,7 +32,7 @@ public class HttpRequestImpl implements HttpRequest {
 
     public HttpRequestImpl() {
         this.multipartFiles = new ArrayList<>();
-        this.headers = new HashMap<>();
+        this.headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         this.queryParameters = new HashMap<>();
         this.bodyParameters = new HashMap<>();
         this.bodyParametersAsList = new HashMap<>();

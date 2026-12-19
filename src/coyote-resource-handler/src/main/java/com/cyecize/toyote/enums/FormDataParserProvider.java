@@ -30,8 +30,9 @@ public enum FormDataParserProvider {
             return DEFAULT;
         }
 
+        final String normalized = contentType.trim().toLowerCase(java.util.Locale.ROOT);
         return Arrays.stream(values())
-                .filter(provider -> contentType.startsWith(provider.contentType))
+                .filter(provider -> normalized.startsWith(provider.contentType.toLowerCase(java.util.Locale.ROOT)))
                 .findFirst().orElse(DEFAULT);
     }
 

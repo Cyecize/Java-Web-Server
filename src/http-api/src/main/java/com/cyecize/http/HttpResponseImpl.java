@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 import static com.cyecize.http.Constants.LINE_SEPARATOR;
 
@@ -21,7 +22,7 @@ public class HttpResponseImpl implements HttpResponse {
 
     public HttpResponseImpl() {
         this.setContent(new byte[0]);
-        this.headers = new HashMap<>();
+        this.headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         this.cookies = new HashMap<>();
     }
 

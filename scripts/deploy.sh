@@ -13,5 +13,5 @@ if [[ "${1:-}" == "--local" ]]; then
 fi
 
 echo "==> Running full reactor tests and deploying Javache & Summer 1.4..."
-./mvnw clean test deploy "${EXTRA_ARGS[@]}" "$@"
+./mvnw clean deploy "${EXTRA_ARGS[@]}" "$@"
 echo "==> Done!"

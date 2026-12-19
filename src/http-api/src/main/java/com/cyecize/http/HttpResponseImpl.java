@@ -2,6 +2,7 @@ package com.cyecize.http;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -33,17 +34,25 @@ public class HttpResponseImpl implements HttpResponse {
 
     @Override
     public void setContent(String content) {
-        this.content = content.getBytes(StandardCharsets.UTF_8);
+        this.content = content != null ? content.getBytes(StandardCharsets.UTF_8) : new byte[0];
     }
 
     @Override
     public void setContent(byte[] content) {
-        this.content = content;
+        this.content = content != null ? content : new byte[0];
     }
 
     @Override
     public void addHeader(String header, String value) {
-        this.headers.put(header, value);
+        if (header == null || header.isBlank()) {
+            throw new IllegalArgumentException("Header name must not be null or blank.");
+        }
+        HttpCookieImpl.validateNoControlChars(header, "Header name");
+        HttpCookieImpl.validateNoControlChars(value, "Header value");
+        if (header.indexOf(':') >= 0) {
+            throw new IllegalArgumentException("Header name must not contain ':'.");
+        }
+        this.headers.put(header.trim(), value != null ? value : "");
     }
 
     @Override
@@ -73,12 +82,14 @@ public class HttpResponseImpl implements HttpResponse {
 
     @Override
     public byte[] getBytes() {
-        final byte[] headers = this.getHeaderString().getBytes();
-        final byte[] result = new byte[headers.length + this.getContent().length];
-
-        System.arraycopy(headers, 0, result, 0, headers.length);
-        System.arraycopy(this.getContent(), 0, result, headers.length, this.getContent().length);
-
+        final byte[] headerBytes = this.getHeaderString().getBytes(StandardCharsets.ISO_8859_1);
+        final byte[] body = this.getContent();
+        if (body.length == 0) {
+            return headerBytes;
+        }
+        final byte[] result = new byte[headerBytes.length + body.length];
+        System.arraycopy(headerBytes, 0, result, 0, headerBytes.length);
+        System.arraycopy(body, 0, result, headerBytes.length, body.length);
         return result;
     }
 
@@ -88,21 +99,30 @@ public class HttpResponseImpl implements HttpResponse {
     }
 
     /**
-     * Appends all headers to form a valid HTTP header section.
-     *
-     * @return headers.
+     * Formats the HTTP/1.1 header block without mutating {@link #headers}.
      */
-    private String getHeaderString() {
+    public String getHeaderString() {
+        final HttpStatus effectiveStatus = Objects.requireNonNullElse(this.getStatusCode(), HttpStatus.OK);
         final StringBuilder result = new StringBuilder()
-                .append(HttpStatus.getResponseLine(
-                        Objects.requireNonNullElse(this.getStatusCode(), HttpStatus.OK).getStatusCode())
-                )
+                .append(HttpStatus.getResponseLine(effectiveStatus.getStatusCode()))
                 .append(LINE_SEPARATOR);
 
-        this.headers.put(CONTENT_TYPE, this.resolveCharset(this.headers.getOrDefault(CONTENT_TYPE, "text/html")));
+        boolean hasContentType = false;
+        for (Map.Entry<String, String> header : this.headers.entrySet()) {
+            final String key = header.getKey();
+            String val = header.getValue();
+            if (CONTENT_TYPE.equalsIgnoreCase(key)) {
+                hasContentType = true;
+                val = resolveCharset(val);
+            }
+            result.append(key).append(": ").append(val).append(LINE_SEPARATOR);
+        }
 
-        for (Map.Entry<String, String> header : this.getHeaders().entrySet()) {
-            result.append(header.getKey()).append(": ").append(header.getValue()).append(LINE_SEPARATOR);
+        if (!hasContentType
+                && effectiveStatus != HttpStatus.NO_CONTENT
+                && effectiveStatus != HttpStatus.NOT_MODIFIED
+                && effectiveStatus != HttpStatus.SWITCHING_PROTOCOLS) {
+            result.append(CONTENT_TYPE).append(": text/html; charset=UTF-8").append(LINE_SEPARATOR);
         }
 
         if (!this.cookies.isEmpty()) {
@@ -115,11 +135,29 @@ public class HttpResponseImpl implements HttpResponse {
         return result.toString();
     }
 
-    private String resolveCharset(String contentType) {
-        if (contentType == null || contentType.contains("charset")) {
-            return contentType;
-        } else {
-            return contentType + "; charset=utf8";
+    private static String resolveCharset(String contentType) {
+        if (contentType == null) {
+            return "text/html; charset=UTF-8";
         }
+        final String lower = contentType.toLowerCase(Locale.ROOT);
+        if (lower.contains("charset")) {
+            return contentType;
+        }
+        if (isTextualMediaType(lower)) {
+            return contentType + "; charset=UTF-8";
+        }
+        return contentType;
+    }
+
+    private static boolean isTextualMediaType(String lowerContentType) {
+        final int semi = lowerContentType.indexOf(';');
+        final String mediaType = (semi >= 0 ? lowerContentType.substring(0, semi) : lowerContentType).trim();
+        return mediaType.startsWith("text/")
+                || mediaType.equals("application/json")
+                || mediaType.equals("application/xml")
+                || mediaType.equals("application/javascript")
+                || mediaType.equals("application/x-www-form-urlencoded")
+                || mediaType.endsWith("+json")
+                || mediaType.endsWith("+xml");
     }
 }

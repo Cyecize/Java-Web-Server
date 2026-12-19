@@ -3,6 +3,8 @@ package com.cyecize.http;
 import java.util.Arrays;
 
 public enum HttpStatus {
+    SWITCHING_PROTOCOLS(101, "Switching Protocols"),
+
     OK(200, "OK"),
 
     CREATED(201, "Created"),
@@ -11,11 +13,15 @@ public enum HttpStatus {
 
     NO_CONTENT(204, "No Content"),
 
+    PARTIAL_CONTENT(206, "Partial Content"),
+
     MOVED_PERMANENTLY(301, "Moved Permanently"),
 
     FOUND(302, "Found"),
 
     SEE_OTHER(303, "See Other"),
+
+    NOT_MODIFIED(304, "Not Modified"),
 
     BAD_REQUEST(400, "Bad Request"),
 
@@ -29,13 +35,23 @@ public enum HttpStatus {
 
     NOT_ACCEPTABLE(406, "Not Acceptable"),
 
+    CONFLICT(409, "Conflict"),
+
     PAYLOAD_TOO_LARGE(413, "Payload Too Large"),
 
     UNSUPPORTED_MEDIA_TYPE(415, "Unsupported Media Type"),
 
+    RANGE_NOT_SATISFIABLE(416, "Range Not Satisfiable"),
+
+    TOO_MANY_REQUESTS(429, "Too Many Requests"),
+
     INTERNAL_SERVER_ERROR(500, "Internal Server Error"),
 
-    NOT_IMPLEMENTED(501, "Not Implemented");
+    NOT_IMPLEMENTED(501, "Not Implemented"),
+
+    BAD_GATEWAY(502, "Bad Gateway"),
+
+    SERVICE_UNAVAILABLE(503, "Service Unavailable");
 
     private final int statusCode;
 
@@ -54,9 +70,6 @@ public enum HttpStatus {
         return this.statusPhrase;
     }
 
-    /**
-     * @return Http status in Http format.
-     */
     public static String getResponseLine(int statusCode) {
         final HttpStatus httpStatus = Arrays.stream(values())
                 .filter(sc -> sc.statusCode == statusCode)

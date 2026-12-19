@@ -1,87 +1,95 @@
+# Javache Web Server & Summer MVC Framework (1.4 — Java 25 LTS)
 
+A modular, pure-Java 25 HTTP/1.1 & WebSocket web server platform and Spring-inspired MVC framework — built from the ground up with zero servlet-container dependencies (no Tomcat, Netty, Jetty, or Undertow).
 
-What is Java Web Server
------------------------
-Java Web Server consists of multiple applications and APIs that are all custom implemented.
-* Apache Tomcat -> Javache Web Server
-* TomEE -> Javache Embedded
-* Catalina -> Broccolina
-* Coyote -> Toyote
-* Spring MVC -> Summer Framework
-* Custom Http API
-* Custom Servlet API -> Solet API
+| Component | Artifact (`com.cyecize:*`) | Role |
+|---|---|---|
+| **Javache HTTP API** | `http:1.4` | Case-insensitive HTTP/1.1 request/response models, RFC 6265 cookies, `HttpResponseWriter` SPI |
+| **Javache Solet API** | `solet:1.4` | Servlet-like `HttpSolet`, `SoletOutputStream` (buffered & automatic chunked streaming) |
+| **Javache Core API** | `javache-api:1.4` | `RequestHandler`, `ResourceAccessGuard`, `JavacheConfigValue`, `IoC` bridge |
+| **Javache Web Server Core** | `javache:1.4` | Bounded Java 25 Virtual Threads TCP server, Keep-Alive loop, graceful shutdown |
+| **Toyote** | `toyote:1.4` | Hardened HTTP/1.1 parser (chunked, multipart, anti-smuggling), static/SPA serving (`ETag`/`304`, `Range`/`206`, `gzip`) |
+| **Broccolina** | `broccolina:1.4` | Webapp loader, `SoletDispatcher`, hardened `HttpOnly`/`SameSite`/`Secure` sessions |
+| **Javache WebSocket** | `javache-websocket:1.4` | Pure-Java RFC 6455 WebSocket engine on the main HTTP port with CSWSH Origin defense |
+| **Javache Embedded** | `javache-embedded:1.4` | Embeddable server (`JavacheEmbedded.startServer` / `startServerAsync` with ephemeral port 0) |
+| **Summer MVC** | `summer:1.4` | MVC + REST (`@RestController`, `ResponseEntity`), `SecurityFilterChain`, JTwig on Java 25, `FileResponse`, `@Enable*` plugins |
+| **Standalone Dist** | `javache-dist:1.4` (`zip`) | Ready-to-run standalone server (`bin/`, `api/`, `lib/`, `config/`, `webapps/`, `StartJavache.sh`/`.bat`) |
 
-The goal
--------
-Create a simplified but still functional web server platform and by doing that also help me and
-visitors better understand how things such as IOC, HTTP and Resource handling work under the hood.
+Powered by **[Magic-IoC-Container 3.0](https://github.com/Cyecize/Magic-IoC-Container)** (`com.cyecize:ioc:3.0`).
 
-Main Functionalities
--------------------
-Similar to  Tomcat, Javache can
-  * Put websites in a webapps (name of the folder is configurable) folder, extract them and then run them.
+---
 
-  * Have multiple resource handlers (Broccolina and Toyote) just by implementing ResourceHandler interface
+## Maven Repository (`https://mvn.cyecize.fun`)
 
-Broccolina and Toyote jar files are placed in a folder where javache will read and execute them upon running.
+Both **1.4 (Java 25 LTS)** and legacy **1.3 (Java 11)** artifacts are published to `https://mvn.cyecize.fun/releases` (anonymous read-only access):
 
-Summer MVC is a fully custom MVC framework that has a templating engine, Dependency Container, Path variables, Binding Models, Validation, Security, Interceptors, Custom data adapters
-and more.
+```xml
+<repositories>
+    <repository>
+        <id>cyecize-releases</id>
+        <name>Cyecize Releases</name>
+        <url>https://mvn.cyecize.fun/releases</url>
+    </repository>
+</repositories>
 
-Multipart encoding is also supported.
+<dependencies>
+    <dependency>
+        <groupId>com.cyecize</groupId>
+        <artifactId>javache-embedded</artifactId>
+        <version>1.4</version>
+    </dependency>
+    <dependency>
+        <groupId>com.cyecize</groupId>
+        <artifactId>summer</artifactId>
+        <version>1.4</version>
+    </dependency>
+</dependencies>
+```
 
-Embedded Web Server
--------------------
-Javache Embedded is an embedded version of Javache web server, which provides better debugging and much faster build times 
-while developing. Javache Embedded can also be used in production.
+---
 
-Another benefit of the embedded server is that it can be used to create desktop applications with html, css and javaScript.
-For example we can have an embedded browser (CEF) that will be in the same app and it will browse on localhost and the server
-behind will act as it is a normal browser and will return views or JSON data. This is a much better approach for creating desktop applications for people that are more familiar with HTML rather than Java FX / Swing.
+## Quick Start (Embedded)
 
-Technologies used
----------------------
-	* Java 11
-	
-	* Maven
-	
-	* nio-multipart-parser used in Toyote for parsing multipart requests.
-	
-	* Jackson Databind used in SummerMVC (Gson in older versions). 
-	
-	* Apache Tika used in Toyote for detecting media types.
-	
-	* jTwig (org.jtwig) used as a templating engine in SummerMVC.
-	
-[Magic-IoC-Container](https://github.com/Cyecize/Magic-IoC-Container) - Independent Depenency Container library that is used by javache since version 1.3. I have the code in my profile and a video on my YouTube channel demonstrating how to build one.
-	
-How to run the app?
-------------------
-First, run **build-and-deploy.bat**, which is located in automated-build-scripts folder. This will create a folder named build-output. There you can find two folders (for javache standard and javache embedded). Go inside javache-standard.
-By default you need to put your app in the 'webapps' directory.
+```java
+@EnableWebSocket
+public class MyApp extends DispatcherSolet {
+    public static void main(String[] args) {
+        JavacheEmbedded.startServer(8000, MyApp.class);
+    }
 
-Your app has to be **.jar** and has to be structured like so:
-* **classes** - put the compiled output there (classes, resources)
-* **lib** - you can put the .jar libraries here or put them instead in javache's lib folder.
+    @RestController
+    public static class HelloController {
+        @GetMapping("/api/hello/{name}")
+        public ResponseEntity<Map<String, String>> hello(@PathVariable("name") String name) {
+            return ResponseEntity.ok(Map.of("greeting", "Hello, " + name + "!"));
+        }
+    }
+}
+```
 
-After you put your app, run **StartJavache.bat**. This will start the server and load your applications (by default on port 8000).
+---
 
-To better understand, you can extract some of the provided example applications and/or read the documentation inside Documentation folder.
+## Documentation
 
-In the examples folder you can find a working javache demo with everything set up.
+- **[Getting Started with Javache & Summer 1.4](docs/GETTING-STARTED-1.4.md)** — Embedded & standalone setup, REST, Security 1.4, WebSockets, SPA hosting, `FileResponse`, MapStruct/Lombok, Async & Scheduling.
+- **[Architecture & Data-Flow Diagrams](docs/ARCHITECTURE-1.4.md)** — Visual Mermaid diagrams of the module graph, request/WebSocket pipeline, Virtual Threads + `RequestContext` isolation, Magic-IoC 3.0 plugins, and HTTP/2 & Spring parity roadmaps.
+- **[Migration Guide (1.3 → 1.4)](docs/MIGRATION-1.3-TO-1.4.md)** — Upgrading from local fat JARs (`1.3`) to the Maven repo (`1.3` drop-in or `1.4` Java 25 LTS).
+- **[Security Audit & Hardening Report](docs/SECURITY-AUDIT-1.4.md)** — Detailed breakdown of all security fixes and production deployment checklist.
+- **[Examples](Examples/readme.txt)** — Lean Java 25 Maven demos (Embedded REST/Security/WebSocket, Standalone `ROOT.jar`, Native SPA host).
 
-More info
--------------
-If you are having trouble running the app, contact me at ceci2205@abv.bg .
-Check out this repo: https://github.com/Cyecize/White-Goods-Backend-Javache
-It is a REST application fully built on this framework using the best practices for REST and WEB development.
+---
 
-Credits
--------
-The idea for this project came from a workshop in a software academy that I went to.
+## Building & Publishing From Source
 
-The web server that we made there was intended to show really vaguely the idea behind web servers and how they operate.
-We had about 5 labs and the final app was really buggy and slow, and it lacked many functionalities that are essential, such as asynchronous requests, uploading files, dependency injection, template engine, exception handling, security, interceptors, embedded version of the server and basically the whole app was really primitive.
+Requires **JDK 25 LTS** (Maven `3.9.12` is bundled via `./mvnw`):
 
-So I decided to start from the ground up and create somewhat similar application, but more functional which resulted in something that was totally different than the original project except the names of the mini applications such as Summer, Javache and so on.
+```bash
+# Run full unit & integration test suite across all 11 modules
+./mvnw clean test
 
+# Build standalone distribution zip (src/javache-dist/target/javache-standard-1.4.zip)
+./mvnw clean package
+
+# Test and publish all 11 modules to https://mvn.cyecize.fun/releases (requires publish token in ~/.m2/settings.xml)
+./scripts/deploy.sh
+```

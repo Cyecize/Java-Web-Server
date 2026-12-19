@@ -161,6 +161,7 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
     }
 
     private void initTwigEnvironment() {
+        Java25SafeJtwigReflection.install();
         this.twigEnvironmentConfig = EnvironmentConfigurationBuilder
                 .configuration()
                 .resources()

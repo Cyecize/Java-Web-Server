@@ -121,8 +121,17 @@ public abstract class DispatcherSolet implements HttpSolet {
 
         this.initRequestProcessor(summerAppContext.getActionsByMethod());
         this.registerResourceAccessGuard();
+        this.initWebSockets();
 
         this.onApplicationLoaded();
+    }
+
+    private void initWebSockets() {
+        final com.cyecize.summer.areas.integrations.websocket.WebSocketBootstrap wsBootstrap =
+                this.dependencyContainer.getService(com.cyecize.summer.areas.integrations.websocket.WebSocketBootstrap.class);
+        if (wsBootstrap != null) {
+            wsBootstrap.initialize(this.dependencyContainer, this.soletConfig);
+        }
     }
 
     private void registerResourceAccessGuard() {

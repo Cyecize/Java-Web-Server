@@ -14,6 +14,7 @@ import com.cyecize.javache.services.JavacheConfigService;
 import com.cyecize.javache.services.LoggingService;
 import com.cyecize.javache.services.RequestHandlerLoadingService;
 import com.cyecize.toyote.handlers.ToyoteRequestHandler;
+import com.cyecize.websocket.handler.WebSocketRequestHandler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -117,6 +118,7 @@ public class JavacheEmbedded {
                 .addAdditionalScanRoot(StartUp.class)
                 .addAdditionalScanRoot(ToyoteRequestHandler.class)
                 .addAdditionalScanRoot(SoletDispatcher.class)
+                .addAdditionalScanRoot(WebSocketRequestHandler.class)
                 .and()
                 .build();
 

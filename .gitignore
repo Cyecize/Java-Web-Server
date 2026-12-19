@@ -34,3 +34,6 @@ src/javache-web-server/server-embedded/dependency-reduced-pom.xml
 local-repository/
 build-output/
 .idea/
+**/target/
+**/out/
+*.iml

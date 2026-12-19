@@ -58,10 +58,16 @@ public class RequestHandlerLoadingServiceImpl implements RequestHandlerLoadingSe
                 .and()
                 .build();
 
+        final java.util.List<File> handlerJars = new ArrayList<>();
+        libURLs.keySet().stream()
+                .filter(jarFile -> requestHandlerFileNames.stream().anyMatch(rh -> jarFile.getName().endsWith(rh + ".jar")))
+                .forEach(handlerJars::add);
+        apiURLs.keySet().stream()
+                .filter(jarFile -> requestHandlerFileNames.stream().anyMatch(rh -> jarFile.getName().endsWith(rh + ".jar")))
+                .forEach(handlerJars::add);
+
         final DependencyContainer requestHandlersDependencyContainer = MagicInjector.run(
-                libURLs.keySet().stream()
-                        .filter(jarFile -> requestHandlerFileNames.stream().anyMatch(rh -> jarFile.getName().endsWith(rh + ".jar")))
-                        .toArray(File[]::new),
+                handlerJars.toArray(File[]::new),
                 magicConfiguration
         );
 

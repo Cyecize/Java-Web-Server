@@ -31,5 +31,9 @@
             <groupId>com.cyecize</groupId>
             <artifactId>solet</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
+            <artifactId>javache-websocket</artifactId>
+        </dependency>
     </dependencies>
 </project>

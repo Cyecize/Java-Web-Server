@@ -19,6 +19,7 @@
         <module>src/javache-web-server/server</module>
         <module>src/coyote-resource-handler</module>
         <module>src/broccolina-request-handler</module>
+        <module>src/javache-websocket</module>
         <module>src/javache-web-server/server-embedded</module>
         <module>src/summer-mvc-framework</module>
     </modules>
@@ -80,6 +81,11 @@
             <dependency>
                 <groupId>com.cyecize</groupId>
                 <artifactId>broccolina</artifactId>
+                <version>${version.javache-stack}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cyecize</groupId>
+                <artifactId>javache-websocket</artifactId>
                 <version>${version.javache-stack}</version>
             </dependency>
             <dependency>

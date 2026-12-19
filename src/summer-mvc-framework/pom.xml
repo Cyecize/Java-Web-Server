@@ -25,6 +25,10 @@
         </dependency>
         <dependency>
             <groupId>com.cyecize</groupId>
+            <artifactId>javache-websocket</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cyecize</groupId>
             <artifactId>ioc</artifactId>
         </dependency>
         <dependency>

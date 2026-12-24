@@ -263,4 +263,23 @@ class Http11ParserAndChunkedTest {
                         new RequestHandlerSharedData()));
         assertEquals(HttpStatus.BAD_REQUEST, escapeEx.getStatus());
     }
+
+    @Test
+    void fixedLengthBodyReadsIncrementallyWithoutPreAllocatingDeclaredContentLength() {
+        HttpRequestParserImpl parser = createParser(Map.of(JavacheConfigValue.MAX_REQUEST_SIZE, 50L * 1024 * 1024));
+
+        // Declares 50 MB but sends 0 body bytes -> must fail cleanly with 400 without allocating 50 MB
+        String truncated = "POST /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 52428800\r\n\r\n";
+        CannotParseRequestException eofEx = assertThrows(CannotParseRequestException.class,
+                () -> parser.parseHttpRequest(bytes(truncated), new RequestHandlerSharedData()));
+        assertEquals(HttpStatus.BAD_REQUEST, eofEx.getStatus());
+
+        // Legitimate >8KB multi-chunk fixed-length body reads completely and accurately
+        String payload = "k=" + "x".repeat(20_000);
+        String valid = "POST /submit HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: "
+                + payload.length() + "\r\n\r\n" + payload;
+        HttpRequest req = parser.parseHttpRequest(bytes(valid), new RequestHandlerSharedData());
+        assertEquals(payload.length(), req.getContentLength());
+        assertEquals("x".repeat(20_000), req.getBodyParameters().get("k"));
+    }
 }

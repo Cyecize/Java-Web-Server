@@ -93,5 +93,27 @@ class WebSocketProtocolUnitTest {
         CloseStatus decoded = WebSocketFrameCodec.decodeClosePayload(encoded);
         assertEquals(1000, decoded.getCode());
         assertEquals("bye", decoded.getReason());
+
+        // Truncated large frame (>8KB) must throw EOFException without pre-allocating declared payload size
+        byte[] truncatedLarge = {(byte) 0x82, (byte) 0xFE, 0x50, 0x00, 1, 2, 3, 4}; // 20480 bytes declared, 0 bytes sent
+        assertThrows(java.io.EOFException.class,
+                () -> WebSocketFrameCodec.readClientFrame(new ByteArrayInputStream(truncatedLarge), 1024 * 1024));
+
+        // Valid 20KB masked binary frame reads incrementally and unmasks cleanly
+        int bigLen = 20_000;
+        byte[] bigMask = {0x12, 0x34, 0x56, 0x78};
+        byte[] bigFrame = new byte[2 + 2 + 4 + bigLen];
+        bigFrame[0] = (byte) 0x82; // FIN + BINARY
+        bigFrame[1] = (byte) (0x80 | 126);
+        bigFrame[2] = (byte) ((bigLen >>> 8) & 0xFF);
+        bigFrame[3] = (byte) (bigLen & 0xFF);
+        System.arraycopy(bigMask, 0, bigFrame, 4, 4);
+        for (int i = 0; i < bigLen; i++) {
+            bigFrame[8 + i] = (byte) ((i & 0xFF) ^ bigMask[i & 3]);
+        }
+        var parsedBig = WebSocketFrameCodec.readClientFrame(new ByteArrayInputStream(bigFrame), 1024 * 1024);
+        assertEquals(bigLen, parsedBig.payload().length);
+        assertEquals((byte) 0x00, parsedBig.payload()[0]);
+        assertEquals((byte) (19_999 & 0xFF), parsedBig.payload()[bigLen - 1]);
     }
 }

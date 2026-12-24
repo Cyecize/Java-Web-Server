@@ -85,19 +85,25 @@ public class FormDataParserDefaultImpl implements FormDataParser {
         }
 
         final int expected = (int) contentLength;
-        final byte[] result = new byte[expected];
-        int offset = 0;
-        while (offset < expected) {
-            final int read = inputStream.read(result, offset, expected - offset);
+        // Read incrementally so an attacker declaring a large Content-Length without sending body
+        // bytes cannot force immediate heap pre-allocation of up to MAX_REQUEST_SIZE per connection.
+        final int initialCap = Math.min(expected, 8192);
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(initialCap);
+        final byte[] buffer = new byte[initialCap];
+        int remaining = expected;
+        while (remaining > 0) {
+            final int toRead = Math.min(remaining, buffer.length);
+            final int read = inputStream.read(buffer, 0, toRead);
             if (read == -1) {
                 throw new CannotParseRequestException(
-                        "Unexpected EOF while reading request body (expected " + expected + " bytes, got " + offset + ").",
+                        "Unexpected EOF while reading request body (expected " + expected + " bytes, got " + (expected - remaining) + ").",
                         HttpStatus.BAD_REQUEST
                 );
             }
-            offset += read;
+            out.write(buffer, 0, read);
+            remaining -= read;
         }
-        return result;
+        return out.toByteArray();
     }
 
     private void parseFormUrlEncoded(String requestBody, Charset charset, HttpRequest request) {

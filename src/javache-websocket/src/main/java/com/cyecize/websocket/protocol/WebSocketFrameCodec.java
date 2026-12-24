@@ -2,6 +2,7 @@ package com.cyecize.websocket.protocol;
 
 import com.cyecize.websocket.api.CloseStatus;
 
+import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -212,15 +213,31 @@ public final class WebSocketFrameCodec {
         if (length == 0) {
             return new byte[0];
         }
-        final byte[] buf = new byte[length];
-        int offset = 0;
-        while (offset < length) {
-            final int read = in.read(buf, offset, length - offset);
+        if (length <= 8192) {
+            final byte[] buf = new byte[length];
+            int offset = 0;
+            while (offset < length) {
+                final int read = in.read(buf, offset, length - offset);
+                if (read == -1) {
+                    throw new EOFException("Unexpected EOF while reading WebSocket frame.");
+                }
+                offset += read;
+            }
+            return buf;
+        }
+
+        // Stream larger payloads incrementally to avoid pre-allocating up to maxFramePayload before bytes arrive
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
+        final byte[] chunk = new byte[8192];
+        int remaining = length;
+        while (remaining > 0) {
+            final int read = in.read(chunk, 0, Math.min(remaining, chunk.length));
             if (read == -1) {
                 throw new EOFException("Unexpected EOF while reading WebSocket frame.");
             }
-            offset += read;
+            out.write(chunk, 0, read);
+            remaining -= read;
         }
-        return buf;
+        return out.toByteArray();
     }
 }

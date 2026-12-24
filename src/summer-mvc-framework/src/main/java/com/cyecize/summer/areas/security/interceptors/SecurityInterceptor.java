@@ -4,6 +4,7 @@ import com.cyecize.solet.HttpSoletRequest;
 import com.cyecize.solet.HttpSoletResponse;
 import com.cyecize.summer.areas.routing.models.ActionMethod;
 import com.cyecize.summer.areas.security.annotations.PreAuthorize;
+import com.cyecize.summer.areas.security.config.AntPathMatcher;
 import com.cyecize.summer.areas.security.config.SecurityFilterChain;
 import com.cyecize.summer.areas.security.enums.AuthorizationType;
 import com.cyecize.summer.areas.security.exceptions.NoSecurityConfigurationException;
@@ -80,7 +81,7 @@ public class SecurityInterceptor implements InterceptorAdapter {
     }
 
     private boolean handleSecuredAreas(HttpSoletRequest request, HttpSoletResponse response) {
-        final String normalizedUrl = normalizePath(request.getRelativeRequestURL());
+        final String normalizedUrl = AntPathMatcher.normalizePath(request.getRelativeRequestURL());
         final List<SecuredArea> matchingAreas = this.securityConfig.getSecuredAreas().stream()
                 .filter(sa -> sa.getRoute().matcher(normalizedUrl).matches())
                 .toList();
@@ -102,17 +103,6 @@ public class SecurityInterceptor implements InterceptorAdapter {
         }
 
         return true;
-    }
-
-    private static String normalizePath(String rawPath) {
-        if (rawPath == null || rawPath.isEmpty()) {
-            return "/";
-        }
-        String normalized = rawPath.replace('\\', '/').replaceAll("/{2,}", "/");
-        if (!normalized.startsWith("/")) {
-            normalized = "/" + normalized;
-        }
-        return normalized;
     }
 
     private boolean handleAnnotation(PreAuthorize annotation, HttpSoletRequest request, HttpSoletResponse response)

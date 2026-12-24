@@ -26,7 +26,9 @@ import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -274,7 +276,7 @@ public class HttpRequestParserImpl implements HttpRequestParser {
         if (decodedPath.indexOf('\0') >= 0) {
             throw new CannotParseRequestException("NUL byte not allowed in request target.", HttpStatus.BAD_REQUEST);
         }
-        request.setRequestURL(decodedPath);
+        request.setRequestURL(normalizeRequestPath(decodedPath));
 
         if (rawQuery != null && !rawQuery.isEmpty()) {
             this.parseQueryParameters(rawQuery, request);
@@ -475,6 +477,56 @@ public class HttpRequestParserImpl implements HttpRequestParser {
             );
         }
         return parser;
+    }
+
+    /**
+     * RFC 3986 §5.2.4 dot-segment normalization on decoded HTTP request paths.
+     * Collapses repeated slashes, backslashes, and {@code .} / {@code ..} segments, and rejects
+     * {@code ..} traversal above root with HTTP 400 Bad Request so all downstream handlers
+     * (Toyote, WebSocket, Broccolina, Summer Security) see the exact same canonical path.
+     */
+    static String normalizeRequestPath(String decodedPath) {
+        if (decodedPath == null || decodedPath.isEmpty()) {
+            return "/";
+        }
+        if ("*".equals(decodedPath)) {
+            return "*";
+        }
+        final String slashNormalized = decodedPath.replace('\\', '/');
+        final boolean preserveTrailingSlash = slashNormalized.endsWith("/")
+                || slashNormalized.endsWith("/.")
+                || slashNormalized.endsWith("/..");
+
+        final Deque<String> segments = new ArrayDeque<>();
+        int start = 0;
+        final int len = slashNormalized.length();
+        while (start < len) {
+            int end = slashNormalized.indexOf('/', start);
+            if (end < 0) {
+                end = len;
+            }
+            if (end > start) {
+                final String seg = slashNormalized.substring(start, end);
+                if ("..".equals(seg)) {
+                    if (segments.isEmpty()) {
+                        throw new CannotParseRequestException(
+                                "Path traversal above root is not allowed.",
+                                HttpStatus.BAD_REQUEST
+                        );
+                    }
+                    segments.removeLast();
+                } else if (!".".equals(seg)) {
+                    segments.addLast(seg);
+                }
+            }
+            start = end + 1;
+        }
+
+        if (segments.isEmpty()) {
+            return "/";
+        }
+        final String joined = "/" + String.join("/", segments);
+        return preserveTrailingSlash ? joined + "/" : joined;
     }
 
     /**

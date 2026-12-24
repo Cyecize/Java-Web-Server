@@ -1,5 +1,7 @@
 package com.cyecize.summer.areas.security.config;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.regex.Pattern;
 
 /**
@@ -54,10 +56,30 @@ public final class AntPathMatcher {
         if (rawPath == null || rawPath.isEmpty()) {
             return "/";
         }
-        String normalized = rawPath.trim().replace('\\', '/').replaceAll("/{2,}", "/");
-        if (!normalized.startsWith("/")) {
-            normalized = "/" + normalized;
+        final String slashNormalized = rawPath.trim().replace('\\', '/');
+        final Deque<String> segments = new ArrayDeque<>();
+        int start = 0;
+        final int len = slashNormalized.length();
+        while (start < len) {
+            int end = slashNormalized.indexOf('/', start);
+            if (end < 0) {
+                end = len;
+            }
+            if (end > start) {
+                final String seg = slashNormalized.substring(start, end);
+                if ("..".equals(seg)) {
+                    if (!segments.isEmpty()) {
+                        segments.removeLast();
+                    }
+                } else if (!".".equals(seg)) {
+                    segments.addLast(seg);
+                }
+            }
+            start = end + 1;
         }
-        return normalized;
+        if (segments.isEmpty()) {
+            return "/";
+        }
+        return "/" + String.join("/", segments);
     }
 }

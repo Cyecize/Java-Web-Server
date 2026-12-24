@@ -14,6 +14,7 @@ import com.cyecize.solet.HttpSoletResponse;
 import com.cyecize.solet.HttpSoletResponseImpl;
 import com.cyecize.solet.SoletConfig;
 import com.cyecize.solet.SoletConstants;
+import com.cyecize.summer.areas.security.config.AntPathMatcher;
 import com.cyecize.summer.areas.security.config.SecurityFilterChain;
 import com.cyecize.summer.areas.security.exceptions.UnauthorizedException;
 import com.cyecize.summer.areas.security.interfaces.UserDetails;
@@ -73,11 +74,12 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
             return true;
         }
 
-        final String requestUrl = request.getRequestURL();
-        if (requestUrl == null) {
+        final String rawRequestUrl = request.getRequestURL();
+        if (rawRequestUrl == null) {
             return true;
         }
 
+        final String requestUrl = AntPathMatcher.normalizePath(rawRequestUrl);
         if (!this.contextPath.isEmpty()
                 && !requestUrl.equals(this.contextPath)
                 && !requestUrl.startsWith(this.contextPath + "/")) {
@@ -142,7 +144,7 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
     private boolean checkLegacySecurityConfig(HttpRequest request,
                                               HttpSoletRequest soletRequest,
                                               HttpSoletResponse soletResponse) throws IOException {
-        final String normalizedUrl = normalizePath(soletRequest.getRelativeRequestURL());
+        final String normalizedUrl = AntPathMatcher.normalizePath(soletRequest.getRelativeRequestURL());
         final List<SecuredArea> matchingAreas = this.securityConfig.getSecuredAreas().stream()
                 .filter(sa -> sa.getRoute().matcher(normalizedUrl).matches())
                 .toList();
@@ -229,16 +231,5 @@ public class SummerResourceAccessGuard implements ResourceAccessGuard {
         }
         return user.getAuthorities().stream()
                 .anyMatch(a -> a != null && authority.equals(a.getAuthority()));
-    }
-
-    private static String normalizePath(String rawPath) {
-        if (rawPath == null || rawPath.isEmpty()) {
-            return "/";
-        }
-        String normalized = rawPath.replace('\\', '/').replaceAll("/{2,}", "/");
-        if (!normalized.startsWith("/")) {
-            normalized = "/" + normalized;
-        }
-        return normalized;
     }
 }

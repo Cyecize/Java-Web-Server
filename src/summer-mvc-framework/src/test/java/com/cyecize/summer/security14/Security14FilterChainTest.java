@@ -48,6 +48,13 @@ class Security14FilterChainTest {
         assertTrue(AntPathMatcher.matches("/v?/items", "/v1/items"));
         assertFalse(AntPathMatcher.matches("/v?/items", "/v10/items"));
 
+        // Dot-segment canonicalization prevents bypassing prefix rules or default META-INF/application.properties deny
+        assertTrue(AntPathMatcher.matches("/admin/**", "/./admin/secret.html"));
+        assertTrue(AntPathMatcher.matches("/admin/**", "/public/../admin/secret.html"));
+        assertTrue(AntPathMatcher.matches("/META-INF/**", "/public/../META-INF/MANIFEST.MF"));
+        assertTrue(AntPathMatcher.matches("/application.properties", "/./application.properties"));
+        assertEquals("/", AntPathMatcher.normalizePath("/a/b/../.."));
+
         // CORS wildcard + allowCredentials(true) must fail fast to prevent credentialed reflection
         CorsConfiguration badCors = new CorsConfiguration().allowedOrigins("*").allowCredentials(true);
         assertThrows(IllegalArgumentException.class, badCors::validate);
@@ -58,6 +65,7 @@ class Security14FilterChainTest {
     void statelessSecurityFilterChainCorsStaticGuardAuthPrincipalAndServiceAopWork(@TempDir Path tempDir) throws Exception {
         Files.createDirectories(tempDir.resolve("protected-static"));
         Files.writeString(tempDir.resolve("protected-static/data.txt"), "STATIC-ADMIN-FILE", StandardCharsets.UTF_8);
+        Files.writeString(tempDir.resolve("application.properties"), "secret.key=NEVER_SERVE", StandardCharsets.UTF_8);
 
         Map<String, Object> config = new HashMap<>();
         config.put("EMBEDDED_SCAN_PACKAGE", StatelessSecurityApp.class.getPackageName());
@@ -158,6 +166,22 @@ class Security14FilterChainTest {
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, staticAdmin.statusCode());
             assertEquals("STATIC-ADMIN-FILE", staticAdmin.body());
+
+            // 7. Dot-segment requests over raw TCP must NOT bypass static resource guard or default application.properties deny
+            assertTrue(sendRawHttpGet("127.0.0.1", port, "/./protected-static/data.txt").startsWith("HTTP/1.1 401"));
+            assertTrue(sendRawHttpGet("127.0.0.1", port, "/public/../protected-static/data.txt").startsWith("HTTP/1.1 401"));
+            assertTrue(sendRawHttpGet("127.0.0.1", port, "/./application.properties").startsWith("HTTP/1.1 401"));
+            assertTrue(sendRawHttpGet("127.0.0.1", port, "/../application.properties").startsWith("HTTP/1.1 400"));
+        }
+    }
+
+    private static String sendRawHttpGet(String host, int port, String rawPath) throws Exception {
+        try (java.net.Socket socket = new java.net.Socket(host, port)) {
+            socket.setSoTimeout(5000);
+            String req = "GET " + rawPath + " HTTP/1.1\r\nHost: " + host + ":" + port + "\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(req.getBytes(StandardCharsets.ISO_8859_1));
+            socket.getOutputStream().flush();
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 

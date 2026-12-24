@@ -232,4 +232,35 @@ class Http11ParserAndChunkedTest {
         assertEquals(0, first.getContentLength());
         assertEquals("/second", second.getRequestURL());
     }
+
+    @Test
+    void dotSegmentsAreCanonicalizedAndRootEscapeIsRejected() {
+        HttpRequestParserImpl parser = createParser(Map.of());
+
+        HttpRequest dotSelf = parser.parseHttpRequest(
+                bytes("GET /./admin/secret.html HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+                new RequestHandlerSharedData());
+        assertEquals("/admin/secret.html", dotSelf.getRequestURL());
+
+        HttpRequest dotParent = parser.parseHttpRequest(
+                bytes("GET /public/../admin/secret.html HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+                new RequestHandlerSharedData());
+        assertEquals("/admin/secret.html", dotParent.getRequestURL());
+
+        HttpRequest percentDot = parser.parseHttpRequest(
+                bytes("GET /public/%2e%2e/META-INF/MANIFEST.MF HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+                new RequestHandlerSharedData());
+        assertEquals("/META-INF/MANIFEST.MF", percentDot.getRequestURL());
+
+        HttpRequest trailingDir = parser.parseHttpRequest(
+                bytes("GET /app/./sub/ HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+                new RequestHandlerSharedData());
+        assertEquals("/app/sub/", trailingDir.getRequestURL());
+
+        CannotParseRequestException escapeEx = assertThrows(CannotParseRequestException.class,
+                () -> parser.parseHttpRequest(
+                        bytes("GET /../application.properties HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+                        new RequestHandlerSharedData()));
+        assertEquals(HttpStatus.BAD_REQUEST, escapeEx.getStatus());
+    }
 }

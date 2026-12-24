@@ -84,4 +84,21 @@ class SecurityInterceptorFailClosedTest {
         // Unrelated sibling prefix /administration must NOT be falsely blocked by /admin
         assertTrue(interceptor.preHandle(soletReq("/administration/info"), res, new Object()));
     }
+
+    @Test
+    void redirectToLoginUrlHandlerUrlEncodesCallbackParameter() {
+        SecurityConfig cfg = new SecurityConfig().setLoginURL("/login");
+        HttpSoletResponseImpl res = new HttpSoletResponseImpl(new HttpResponseImpl(), new ByteArrayOutputStream());
+        HttpSoletRequestImpl req = soletReq("/admin/panel&injected=1<script>");
+
+        new com.cyecize.summer.areas.security.confighandlers.RedirectToLoginUrlHandler().handle(req, res, cfg);
+
+        assertEquals(HttpStatus.SEE_OTHER, res.getStatusCode());
+        String location = res.getHeader("Location");
+        assertNotNull(location);
+        assertTrue(location.startsWith("/login?callback="));
+        assertFalse(location.contains("&injected="), "Callback must be URL-encoded so '&' cannot inject query params");
+        assertFalse(location.contains("<script>"), "Callback must be URL-encoded");
+        assertEquals(0, res.getContent().length, "Redirect response body must be empty");
+    }
 }

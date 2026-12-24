@@ -29,8 +29,11 @@ public class HttpSoletResponseImpl implements HttpSoletResponse {
     @Override
     public void sendRedirect(String location) {
         this.response.setStatusCode(HttpStatus.SEE_OTHER);
-        this.response.setContent(location);
         this.response.addHeader("Location", location);
+        if (this.response.getHeader("Content-Type") == null) {
+            this.response.addHeader("Content-Type", "text/plain; charset=UTF-8");
+        }
+        this.response.setContent("");
     }
 
     @Override

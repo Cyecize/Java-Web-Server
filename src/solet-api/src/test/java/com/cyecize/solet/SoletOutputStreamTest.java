@@ -81,4 +81,19 @@ class SoletOutputStreamTest {
         String wire = rawOut.toString(StandardCharsets.ISO_8859_1);
         assertTrue(wire.contains("Content-Length: 0\r\n"));
     }
+
+    @Test
+    void sendRedirectUsesPlainTextEmptyBodyAndSetsLocationHeader() throws IOException {
+        ByteArrayOutputStream rawOut = new ByteArrayOutputStream();
+        HttpSoletResponseImpl resp = new HttpSoletResponseImpl(new HttpResponseImpl(), rawOut);
+        resp.sendRedirect("/login?next=<script>");
+        resp.getOutputStream().write();
+
+        String wire = rawOut.toString(StandardCharsets.ISO_8859_1);
+        assertTrue(wire.startsWith("HTTP/1.1 303 See Other\r\n"));
+        assertTrue(wire.contains("Location: /login?next=<script>\r\n"));
+        assertTrue(wire.contains("Content-Type: text/plain; charset=UTF-8\r\n"));
+        assertTrue(wire.contains("Content-Length: 0\r\n"));
+        assertTrue(wire.endsWith("\r\n\r\n"), "Redirect body must be empty so raw Location is never reflected as HTML");
+    }
 }

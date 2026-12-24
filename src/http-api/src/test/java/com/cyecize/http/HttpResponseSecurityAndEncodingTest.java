@@ -19,6 +19,24 @@ class HttpResponseSecurityAndEncodingTest {
             HttpCookieImpl c = new HttpCookieImpl("sid", "abc");
             c.setPath("/\r\nEvil: 1");
         });
+
+        // Cookie attribute injection via ';' and invalid cookie name tokens must be rejected
+        assertThrows(IllegalArgumentException.class, () -> new HttpCookieImpl("sid;evil", "abc"));
+        assertThrows(IllegalArgumentException.class, () -> new HttpCookieImpl("bad name", "abc"));
+        assertThrows(IllegalArgumentException.class, () -> new HttpCookieImpl("sid", "abc; Path=/admin; Secure"));
+        assertThrows(IllegalArgumentException.class, () -> {
+            HttpCookieImpl c = new HttpCookieImpl("sid", "abc");
+            c.setPath("/; HttpOnly");
+        });
+        assertThrows(IllegalArgumentException.class, () -> {
+            HttpCookieImpl c = new HttpCookieImpl("sid", "abc");
+            c.setSameSite("Lax; Domain=evil.com");
+        });
+
+        // Direct mutation of getHeaders() map still cannot bypass wire-level CRLF validation
+        HttpResponseImpl directMutated = new HttpResponseImpl();
+        directMutated.getHeaders().put("X-Custom", "ok\r\nSet-Cookie: injected=1");
+        assertThrows(IllegalArgumentException.class, directMutated::getHeaderString);
     }
 
     @Test

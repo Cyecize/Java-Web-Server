@@ -29,19 +29,19 @@ public class HttpCookieImpl implements HttpCookie {
 
     @Override
     public void setName(String name) {
-        validateNoControlChars(name, "Cookie name");
+        validateCookieName(name);
         this.name = name;
     }
 
     @Override
     public void setValue(String value) {
-        validateNoControlChars(value, "Cookie value");
+        validateCookieAttributeValue(value, "Cookie value");
         this.value = value;
     }
 
     @Override
     public void setPath(String path) {
-        validateNoControlChars(path, "Cookie path");
+        validateCookieAttributeValue(path, "Cookie path");
         this.path = path;
     }
 
@@ -87,7 +87,7 @@ public class HttpCookieImpl implements HttpCookie {
 
     @Override
     public void setSameSite(String sameSite) {
-        validateNoControlChars(sameSite, "Cookie SameSite");
+        validateCookieAttributeValue(sameSite, "Cookie SameSite");
         this.sameSite = sameSite;
     }
 
@@ -139,6 +139,40 @@ public class HttpCookieImpl implements HttpCookie {
     @Override
     public String toString() {
         return this.toRFCString();
+    }
+
+    static void validateCookieName(String name) {
+        if (name == null || name.isEmpty()) {
+            throw new IllegalArgumentException("Cookie name must not be null or empty.");
+        }
+        for (int i = 0; i < name.length(); i++) {
+            final char c = name.charAt(i);
+            if (!isCookieNameTokenChar(c)) {
+                throw new IllegalArgumentException("Cookie name contains illegal character: '" + c + "'.");
+            }
+        }
+    }
+
+    static void validateCookieAttributeValue(String val, String fieldName) {
+        if (val == null) {
+            return;
+        }
+        for (int i = 0; i < val.length(); i++) {
+            final char c = val.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == ';') {
+                throw new IllegalArgumentException(fieldName + " contains illegal control or delimiter characters.");
+            }
+        }
+    }
+
+    private static boolean isCookieNameTokenChar(char c) {
+        if (c <= 0x20 || c >= 0x7F) {
+            return false;
+        }
+        return switch (c) {
+            case '(', ')', '<', '>', '@', ',', ';', ':', '\\', '"', '/', '[', ']', '?', '=', '{', '}' -> false;
+            default -> true;
+        };
     }
 
     static void validateNoControlChars(String val, String fieldName) {

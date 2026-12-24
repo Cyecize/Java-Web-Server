@@ -116,11 +116,16 @@ public class Http1ResponseWriter implements HttpResponseWriter {
             for (Map.Entry<String, String> header : response.getHeaders().entrySet()) {
                 final String key = header.getKey();
                 String val = header.getValue();
+                if (key == null || key.isBlank() || key.indexOf(':') >= 0) {
+                    throw new IllegalArgumentException("Invalid response header name: " + key);
+                }
+                HttpCookieImpl.validateNoControlChars(key, "Header name");
+                HttpCookieImpl.validateNoControlChars(val, "Header value");
                 if (CONTENT_TYPE.equalsIgnoreCase(key)) {
                     hasContentType = true;
                     val = resolveCharset(val);
                 }
-                result.append(key).append(": ").append(val).append(LINE_SEPARATOR);
+                result.append(key).append(": ").append(val != null ? val : "").append(LINE_SEPARATOR);
             }
         }
 

@@ -374,7 +374,11 @@ public class HttpRequestParserImpl implements HttpRequestParser {
                     value = value.substring(1, value.length() - 1);
                 }
                 if (!name.isEmpty()) {
-                    request.getCookies().put(name, new HttpCookieImpl(name, value));
+                    try {
+                        request.getCookies().put(name, new HttpCookieImpl(name, value));
+                    } catch (IllegalArgumentException ignored) {
+                        // Skip syntactically invalid client cookie tokens rather than aborting the request
+                    }
                 }
             }
         }

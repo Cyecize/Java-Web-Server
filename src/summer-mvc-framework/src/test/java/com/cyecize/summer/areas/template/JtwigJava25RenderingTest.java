@@ -1,6 +1,13 @@
 package com.cyecize.summer.areas.template;
 
+import com.cyecize.solet.SoletConfigImpl;
+import com.cyecize.solet.SoletConstants;
+import com.cyecize.summer.areas.routing.exceptions.ViewNotFoundException;
+import com.cyecize.summer.areas.security.models.Principal;
 import com.cyecize.summer.areas.template.services.Java25SafeJtwigReflection;
+import com.cyecize.summer.areas.template.services.TemplateRenderingTwigService;
+import com.cyecize.summer.areas.validation.models.RedirectedBindingResult;
+import com.cyecize.summer.common.models.Model;
 import org.jtwig.JtwigModel;
 import org.jtwig.JtwigTemplate;
 import org.junit.jupiter.api.Test;
@@ -17,6 +24,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JtwigJava25RenderingTest {
 
@@ -57,5 +65,33 @@ class JtwigJava25RenderingTest {
 
         String rendered = template.render(model);
         assertEquals("Hello Javache 1.4! Proxy=ProxyHello/SuppliedVal Date=2026-12-19 14:30 Size=3 Items=[A][B][C] Joined=A,B,C", rendered);
+    }
+
+    @Test
+    void twigAutoEscapeConfigEscapesHtmlAndBlocksSymlinkEscape(@TempDir Path tempDir) throws Exception {
+        Path templatesDir = tempDir.resolve("templates");
+        Files.createDirectories(templatesDir);
+        Files.writeString(templatesDir.resolve("xss.twig"), "Safe={{ input }}|Raw={{ input|raw }}", StandardCharsets.UTF_8);
+
+        // Symlink inside templates/ pointing to a secret file outside templates/
+        Path outsideSecret = tempDir.resolve("secret.txt");
+        Files.writeString(outsideSecret, "TOP-SECRET", StandardCharsets.UTF_8);
+        Path symlink = templatesDir.resolve("escape.twig");
+        Files.createSymbolicLink(symlink, outsideSecret);
+
+        SoletConfigImpl cfg = new SoletConfigImpl();
+        cfg.setAttribute(SoletConstants.SOLET_CFG_WORKING_DIR, tempDir.toString());
+        cfg.setAttribute("summer.templates.autoEscape", "html");
+
+        TemplateRenderingTwigService svc = new TemplateRenderingTwigService(
+                cfg, null, new Principal(), new RedirectedBindingResult(null));
+        svc.initialize(null);
+
+        Model model = new Model();
+        model.addAttribute("input", "<script>alert(1)</script>");
+        String rendered = svc.render("xss.twig", model);
+        assertEquals("Safe=&lt;script&gt;alert(1)&lt;/script&gt;|Raw=<script>alert(1)</script>", rendered);
+
+        assertThrows(ViewNotFoundException.class, () -> svc.render("escape.twig", new Model()));
     }
 }

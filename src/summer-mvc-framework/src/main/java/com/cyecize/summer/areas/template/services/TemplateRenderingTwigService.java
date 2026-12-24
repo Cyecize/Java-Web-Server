@@ -6,6 +6,7 @@ import com.cyecize.solet.SoletConstants;
 import com.cyecize.summer.areas.routing.exceptions.ViewNotFoundException;
 import com.cyecize.summer.areas.security.models.Principal;
 import com.cyecize.summer.areas.startup.services.DependencyContainer;
+import com.cyecize.summer.areas.startup.services.UserConfigService;
 import com.cyecize.summer.areas.template.annotations.TemplateService;
 import com.cyecize.summer.areas.template.exceptions.TemplateRenderException;
 import com.cyecize.summer.areas.template.functions.JTwigFieldErrorsFunction;
@@ -42,6 +43,8 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
 
     private static final String TEMPLATE_CACHE_PROPERTY = "summer.templates.cache";
 
+    private static final String TEMPLATE_AUTO_ESCAPE_PROPERTY = "summer.templates.autoEscape";
+
     private final SoletConfig soletConfig;
 
     private final HttpSoletRequest soletRequest;
@@ -72,10 +75,12 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
 
     @Override
     public void initialize(DependencyContainer dependencyContainer) {
-        this.initTwigEnvironment();
+        final String autoEscape = resolveAutoEscapeEngine(this.soletConfig, dependencyContainer);
+        this.initTwigEnvironment(autoEscape);
         final String workingDir = this.soletConfig.getAttribute(SoletConstants.SOLET_CFG_WORKING_DIR).toString();
-        this.templatesRootPath = Path.of(workingDir, RoutingConstants.TEMPLATES_DIRECTORY).toAbsolutePath().normalize();
-        this.cacheEnabled = resolveCacheEnabled(this.soletConfig);
+        final Path rawRoot = Path.of(workingDir, RoutingConstants.TEMPLATES_DIRECTORY).toAbsolutePath().normalize();
+        this.templatesRootPath = resolveCanonicalPath(rawRoot);
+        this.cacheEnabled = resolveCacheEnabled(this.soletConfig, dependencyContainer);
         this.initTemplateServices(dependencyContainer);
     }
 
@@ -132,7 +137,12 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
             }
             if (Files.isRegularFile(resolved)) {
                 try {
-                    return JtwigTemplate.fileTemplate(resolved.toFile().getCanonicalPath(), this.twigEnvironmentConfig);
+                    final Path canonicalRoot = resolveCanonicalPath(this.templatesRootPath);
+                    final Path canonicalFile = resolved.toFile().getCanonicalFile().toPath();
+                    if (!canonicalFile.startsWith(canonicalRoot)) {
+                        throw new ViewNotFoundException(String.format(TEMPLATE_NOT_FOUND_FORMAT, originalView, originalView));
+                    }
+                    return JtwigTemplate.fileTemplate(canonicalFile.toString(), this.twigEnvironmentConfig);
                 } catch (IOException ex) {
                     throw new ViewNotFoundException(String.format(TEMPLATE_NOT_FOUND_FORMAT, originalView, originalView), ex);
                 } catch (JtwigException ex) {
@@ -165,10 +175,13 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
         }
     }
 
-    private void initTwigEnvironment() {
+    private void initTwigEnvironment(String initialEscapeEngine) {
         Java25SafeJtwigReflection.install();
         this.twigEnvironmentConfig = EnvironmentConfigurationBuilder
                 .configuration()
+                .escape()
+                .withInitialEngine(initialEscapeEngine)
+                .and()
                 .resources()
                 .withDefaultInputCharset(StandardCharsets.UTF_8)
                 .and()
@@ -186,21 +199,64 @@ public class TemplateRenderingTwigService implements TemplateRenderingService {
 
     private void initTemplateServices(DependencyContainer dependencyContainer) {
         final Map<String, Object> services = new HashMap<>();
-        dependencyContainer.getServicesByAnnotation(TemplateService.class).forEach(sd -> {
-            final String serviceNameInTemplate = ((TemplateService) sd.getAnnotation()).serviceNameInTemplate();
-            services.put(serviceNameInTemplate, sd.getInstance());
-        });
+        if (dependencyContainer != null) {
+            dependencyContainer.getServicesByAnnotation(TemplateService.class).forEach(sd -> {
+                final String serviceNameInTemplate = ((TemplateService) sd.getAnnotation()).serviceNameInTemplate();
+                services.put(serviceNameInTemplate, sd.getInstance());
+            });
+        }
         this.templateServices = services;
     }
 
-    private static boolean resolveCacheEnabled(SoletConfig soletConfig) {
-        if (soletConfig == null) {
-            return true;
+    private static Path resolveCanonicalPath(Path path) {
+        try {
+            return path.toFile().getCanonicalFile().toPath();
+        } catch (IOException ex) {
+            return path.toAbsolutePath().normalize();
         }
-        final Object raw = soletConfig.getAttribute(TEMPLATE_CACHE_PROPERTY);
+    }
+
+    private static Object resolveProperty(SoletConfig soletConfig, DependencyContainer dependencyContainer, String key) {
+        if (soletConfig != null) {
+            final Object attr = soletConfig.getAttribute(key);
+            if (attr != null) {
+                return attr;
+            }
+        }
+        if (dependencyContainer != null) {
+            final UserConfigService userConfig = dependencyContainer.getService(UserConfigService.class);
+            if (userConfig != null && userConfig.getUserProvidedConfig() != null) {
+                return userConfig.getUserProvidedConfig().get(key);
+            }
+        }
+        return null;
+    }
+
+    private static boolean resolveCacheEnabled(SoletConfig soletConfig, DependencyContainer dependencyContainer) {
+        final Object raw = resolveProperty(soletConfig, dependencyContainer, TEMPLATE_CACHE_PROPERTY);
         if (raw == null) {
             return true;
         }
         return Boolean.parseBoolean(raw.toString());
+    }
+
+    private static String resolveAutoEscapeEngine(SoletConfig soletConfig, DependencyContainer dependencyContainer) {
+        final Object raw = resolveProperty(soletConfig, dependencyContainer, TEMPLATE_AUTO_ESCAPE_PROPERTY);
+        if (raw == null) {
+            return "none";
+        }
+        final String normalized = raw.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized.isEmpty() || "false".equals(normalized) || "none".equals(normalized)) {
+            return "none";
+        }
+        if ("true".equals(normalized) || "html".equals(normalized)) {
+            return "html";
+        }
+        if ("js".equals(normalized) || "javascript".equals(normalized)) {
+            return "js";
+        }
+        throw new IllegalArgumentException(
+                "Unsupported " + TEMPLATE_AUTO_ESCAPE_PROPERTY + " value '" + raw + "'. Supported: none, html, js."
+        );
     }
 }

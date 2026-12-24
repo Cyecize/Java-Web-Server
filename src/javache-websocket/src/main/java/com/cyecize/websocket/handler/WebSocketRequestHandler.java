@@ -12,6 +12,7 @@ import com.cyecize.ioc.annotations.PreDestroy;
 import com.cyecize.ioc.annotations.Service;
 import com.cyecize.javache.api.RequestHandler;
 import com.cyecize.javache.api.RequestHandlerSharedData;
+import com.cyecize.javache.api.ResourceAccessGuardRegistry;
 import com.cyecize.javache.api.SharedDataPropertyNames;
 import com.cyecize.javache.services.LoggingService;
 import com.cyecize.solet.HttpSoletRequest;
@@ -121,6 +122,11 @@ public class WebSocketRequestHandler implements RequestHandler {
             response.addHeader("Connection", "close");
             response.setContent("WebSocket origin not allowed.");
             Http1ResponseWriter.INSTANCE.writeResponse(request, response, outputStream);
+            return true;
+        }
+
+        // 2b. Enforce server-level ResourceAccessGuards (e.g. Summer SecurityFilterChain / SecurityConfig)
+        if (!ResourceAccessGuardRegistry.checkAccess(request, response, outputStream, sharedData)) {
             return true;
         }
 

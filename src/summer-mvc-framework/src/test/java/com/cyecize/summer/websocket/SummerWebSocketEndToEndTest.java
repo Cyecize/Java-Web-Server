@@ -271,6 +271,60 @@ class SummerWebSocketEndToEndTest {
         }
     }
 
+    @Test
+    @Timeout(20)
+    void httpSecurityFilterChainGuardsWebSocketUpgradeWithoutManualHandshakeInterceptor() throws Exception {
+        Map<String, Object> config = new HashMap<>();
+        config.put("EMBEDDED_SCAN_PACKAGE", "com.cyecize.summer.security14.stateless");
+
+        // Also register a temporary WebSocket endpoint on /protected-static/ws to verify SecurityFilterChain blocks it
+        var wsReg = new com.cyecize.websocket.api.WebSocketHandlerRegistration(new TextWebSocketHandler() {
+            @Override
+            protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
+                session.sendText("ADMIN-ECHO:" + message.getPayload());
+            }
+        }, "/protected-static/ws");
+        var registered = com.cyecize.websocket.registry.WebSocketEndpointRegistry.register(wsReg, "", null);
+        try (EmbeddedServer server = JavacheEmbedded.startServerAsync(
+                0, config, com.cyecize.summer.security14.stateless.StatelessSecurityApp.class);
+             HttpClient client = HttpClient.newBuilder()
+                     .version(HttpClient.Version.HTTP_1_1)
+                     .connectTimeout(Duration.ofSeconds(5))
+                     .build()) {
+
+            String wsUrl = "ws://127.0.0.1:" + server.getPort() + "/protected-static/ws";
+
+            // 1. Unauthenticated upgrade -> 401 (blocked by SecurityFilterChain via ResourceAccessGuard!)
+            ExecutionException anonEx = assertThrows(ExecutionException.class, () ->
+                    client.newWebSocketBuilder()
+                            .buildAsync(URI.create(wsUrl), new WebSocket.Listener() {})
+                            .get(5, TimeUnit.SECONDS));
+            assertInstanceOf(java.net.http.WebSocketHandshakeException.class, anonEx.getCause());
+            assertEquals(401, ((java.net.http.WebSocketHandshakeException) anonEx.getCause()).getResponse().statusCode());
+
+            // 2. ROLE_USER upgrade -> 403
+            ExecutionException userEx = assertThrows(ExecutionException.class, () ->
+                    client.newWebSocketBuilder()
+                            .header("Authorization", "Bearer user-token")
+                            .buildAsync(URI.create(wsUrl), new WebSocket.Listener() {})
+                            .get(5, TimeUnit.SECONDS));
+            assertInstanceOf(java.net.http.WebSocketHandshakeException.class, userEx.getCause());
+            assertEquals(403, ((java.net.http.WebSocketHandshakeException) userEx.getCause()).getResponse().statusCode());
+
+            // 3. ROLE_ADMIN upgrade -> 101 Switching Protocols + echo works!
+            BlockingQueue<String> msgs = new LinkedBlockingQueue<>();
+            WebSocket adminWs = client.newWebSocketBuilder()
+                    .header("Authorization", "Bearer admin-token")
+                    .buildAsync(URI.create(wsUrl), textQueueListener(msgs, null))
+                    .get(5, TimeUnit.SECONDS);
+            adminWs.sendText("ping-admin", true).join();
+            assertEquals("ADMIN-ECHO:ping-admin", msgs.poll(5, TimeUnit.SECONDS));
+            adminWs.sendClose(WebSocket.NORMAL_CLOSURE, "bye").get(5, TimeUnit.SECONDS);
+        } finally {
+            com.cyecize.websocket.registry.WebSocketEndpointRegistry.unregisterAll(registered);
+        }
+    }
+
     private static WebSocket.Listener textQueueListener(BlockingQueue<String> queue, CompletableFuture<ByteBuffer> pongFuture) {
         return new WebSocket.Listener() {
             private final StringBuilder acc = new StringBuilder();

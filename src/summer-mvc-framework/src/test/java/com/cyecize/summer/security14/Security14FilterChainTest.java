@@ -172,6 +172,28 @@ class Security14FilterChainTest {
             assertTrue(sendRawHttpGet("127.0.0.1", port, "/public/../protected-static/data.txt").startsWith("HTTP/1.1 401"));
             assertTrue(sendRawHttpGet("127.0.0.1", port, "/./application.properties").startsWith("HTTP/1.1 401"));
             assertTrue(sendRawHttpGet("127.0.0.1", port, "/../application.properties").startsWith("HTTP/1.1 400"));
+
+            // 8. HEAD request must NOT bypass HttpMethod.GET-scoped security rule while falling back to @GetMapping
+            HttpResponse<String> headAnon = client.send(
+                    HttpRequest.newBuilder(URI.create(baseUrl + "/sec14-get-only-admin"))
+                            .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, headAnon.statusCode());
+
+            HttpResponse<String> headUser = client.send(
+                    HttpRequest.newBuilder(URI.create(baseUrl + "/sec14-get-only-admin"))
+                            .header("Authorization", "Bearer user-token")
+                            .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(403, headUser.statusCode());
+
+            HttpResponse<String> headAdmin = client.send(
+                    HttpRequest.newBuilder(URI.create(baseUrl + "/sec14-get-only-admin"))
+                            .header("Authorization", "Bearer admin-token")
+                            .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, headAdmin.statusCode());
+            assertEquals("", headAdmin.body());
         }
     }
 

@@ -40,7 +40,7 @@ public final class RequestAuthorizationRule {
     }
 
     public boolean matches(String requestMethod, String normalizedPath) {
-        if (this.httpMethod != null && !this.httpMethod.name().equalsIgnoreCase(requestMethod)) {
+        if (this.httpMethod != null && !matchesHttpMethod(this.httpMethod, requestMethod)) {
             return false;
         }
         if (this.anyRequest) {
@@ -52,6 +52,15 @@ public final class RequestAuthorizationRule {
             }
         }
         return false;
+    }
+
+    private static boolean matchesHttpMethod(HttpMethod ruleMethod, String requestMethod) {
+        if (ruleMethod.name().equalsIgnoreCase(requestMethod)) {
+            return true;
+        }
+        // Summer routing automatically falls back HEAD requests to @GetMapping handlers,
+        // so GET-scoped security rules must also govern HEAD requests.
+        return ruleMethod == HttpMethod.GET && "HEAD".equalsIgnoreCase(requestMethod);
     }
 
     public Decision evaluate(Principal principal) {

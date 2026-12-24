@@ -21,6 +21,7 @@ import com.cyecize.summer.common.annotations.RestController;
 import com.cyecize.summer.common.annotations.Service;
 import com.cyecize.summer.common.annotations.routing.ExceptionListener;
 import com.cyecize.summer.common.annotations.routing.GetMapping;
+import com.cyecize.summer.common.annotations.routing.HttpMethod;
 import com.cyecize.summer.common.models.ResponseEntity;
 
 import java.util.Collection;
@@ -78,6 +79,7 @@ public class StatelessSecurityApp {
                     .addFilterBefore(bearerTokenFilter, AuthorizationFilter.class)
                     .authorizeHttpRequests(auth -> auth
                             .requestMatchers("/sec14-stateless/public").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/sec14-get-only-admin").hasRole("ADMIN")
                             .requestMatchers("/protected-static/**").hasRole("ADMIN")
                             .requestMatchers("/sec14-stateless/**").authenticated()
                             .anyRequest().permitAll())
@@ -126,6 +128,11 @@ public class StatelessSecurityApp {
         @GetMapping("/sec14-stateless/service-secret")
         public String callService() {
             return this.domainService.adminSecretComputation();
+        }
+
+        @GetMapping("/sec14-get-only-admin")
+        public String getOnlyAdmin() {
+            return "GET-ONLY-ADMIN-OK";
         }
 
         @ExceptionListener(UnauthorizedException.class)
